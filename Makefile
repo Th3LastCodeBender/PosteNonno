@@ -5,9 +5,12 @@
 ifeq ($(OS),Windows_NT)
   # Trova Node installato con scoop anche nei terminali aperti prima di installarlo.
   export PATH := $(USERPROFILE)\scoop\apps\nodejs-lts\current;$(PATH)
+  # npm.cmd e non npm: da Git Bash make avvierebbe lo script per Linux, che non parte.
+  NPM := npm.cmd
   ELECTRON := node_modules/electron/dist/electron.exe
   INSTALLER := installer
 else
+  NPM := npm
   ELECTRON := node_modules/electron/dist/Electron.app/Contents/MacOS/Electron
   INSTALLER := installer:mac
 endif
@@ -18,17 +21,17 @@ DEPS := node_modules/.package-lock.json
 .PHONY: run installer test
 
 run: $(DEPS)
-	npm run dev
+	$(NPM) run dev
 
 installer: $(DEPS)
-	npm run $(INSTALLER)
+	$(NPM) run $(INSTALLER)
 
 test: $(DEPS)
-	npm run build
-	npm run test:ui -- $(ELECTRON) .
-	npm run test:gmail -- $(ELECTRON) .
+	$(NPM) run build
+	$(NPM) run test:ui -- $(ELECTRON) .
+	$(NPM) run test:gmail -- $(ELECTRON) .
 
 # Scarica le dipendenze solo la prima volta o quando cambiano.
 $(DEPS): package-lock.json
-	npm ci --no-audit --no-fund
+	$(NPM) ci --no-audit --no-fund
 	node node_modules/electron/install.js
