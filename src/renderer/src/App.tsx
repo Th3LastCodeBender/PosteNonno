@@ -11,7 +11,7 @@ import { Modal } from './components/Modal'
 import { Sidebar, TEXT_SIZES } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Flag, type Folder, type Mail, type Place, type Tab } from './types'
+import { FOLDER_NAMES, KIND_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Flag, type Folder, type Mail, type Place, type Result, type Tab } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -42,7 +42,7 @@ type Dialog =
   | { kind: 'name'; category: Category | null; mailIds?: string[] }
   | { kind: 'delete'; category: Category }
   | { kind: 'connect' }
-  | { kind: 'disconnect' }
+  | { kind: 'disconnect'; account: AccountInfo }
   | { kind: 'settings' }
 
 interface Toast {
@@ -55,14 +55,14 @@ const NO_CATEGORY = ''
 const SETTLE = 60_000
 const REFRESH = 2 * 60_000
 
-/** Etichette di Gmail: il colore dipende dal nome, così resta sempre lo stesso. */
-const fromGmail = (names: string[]): Category[] =>
+/** Etichette vere: il colore dipende dal nome, così resta sempre lo stesso. */
+const fromNames = (names: string[]): Category[] =>
   names.map((name) => {
     const sum = [...name].reduce((n, ch) => (n * 31 + ch.codePointAt(0)!) % 9973, 7)
     return { id: name, name, color: COLORS[sum % COLORS.length]! }
   })
 
-/** Nella posta vera l'id è "cartella:codice"; il codice resta lo stesso quando la mail si sposta. */
+/** Nella posta vera l'id è "cartella:casella/codice"; la parte dopo i due punti resta lo stesso quando la mail si sposta. */
 const codeOf = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /** Aggiorna l'elenco senza riscaricare i testi già letti. */
@@ -77,7 +77,8 @@ const refreshed = (old: Mail[], fresh: Mail[]) =>
 export function App() {
   const [mails, setMails] = useState<Mail[]>(mockMails)
   const [demoCategories, setDemoCategories] = useStored<Category[]>('categorie', [], Array.isArray)
-  const [gmailCategories, setGmailCategories] = useState<Category[]>([])
+  /** Nomi delle etichette di ogni casella: nel menu compaiono unite. */
+  const [labels, setLabels] = useState<Record<string, string[]>>({})
   const [textSize, setTextSize] = useStored('testo', TEXT_SIZES[0], (v) => TEXT_SIZES.includes(v as number))
   const [folder, setFolder] = useState<Folder>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -88,20 +89,26 @@ export function App() {
   const [tab, setTab] = useState<Tab | null>('primary')
   const [starView, setStarView] = useState(false)
   const [selected, setSelected] = useState(new Set<string>())
-  const [counts, setCounts] = useState<Record<Tab, number> | null>(null)
+  const [counts, setCounts] = useState<Record<string, Record<Tab, number>>>({})
   const [failure, setFailure] = useState('')
   const [showFiles, setShowFiles] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
-  // Posta vera: undefined finché non si sa se c'è una casella collegata, null con le mail finte.
-  const [account, setAccount] = useState<string | null | undefined>(undefined)
-  const categories = account ? gmailCategories : demoCategories
+  // undefined finché non si sa quali caselle sono collegate; nessuna: mail finte.
+  const [known, setAccounts] = useState<AccountInfo[] | undefined>(undefined)
+  const accounts = known ?? []
+  const real = accounts.length > 0
+  const many = accounts.length > 1
+  /** Casella mostrata da sola; null: tutte insieme. */
+  const [only, setOnly] = useState<string | null>(null)
+  const names = [...new Set(accounts.flatMap((a) => labels[a.email] ?? []))].sort((a, b) => a.localeCompare(b, 'it'))
+  const categories = real ? fromNames(names) : demoCategories
   const [images, setImages] = useStored('immagini', true, (v) => typeof v === 'boolean')
   const [contacts, setContacts] = useState<Contact[]>([])
   const [myName, setMyName] = useState('')
   const [found, setFound] = useState<Mail[]>([])
   const [loading, setLoading] = useState(false)
-  const [problem, setProblem] = useState('')
+  const [problems, setProblems] = useState<Record<string, string>>({})
   const [tick, setTick] = useState(0)
   // Dove tornare dopo "Rimetti a posto": dall'archivio e, a parte, dal cestino.
   const origin = useRef(new Map<string, Folder>())
@@ -118,7 +125,7 @@ export function App() {
   useEffect(() => {
     if (!writing) return
     setToast(null)
-    if (account) call(window.posta.contacts()).then(setContacts).catch(() => undefined)
+    if (real) call(window.posta.contacts()).then(setContacts).catch(() => undefined)
     else {
       const known = mails.filter((m) => m.folder !== 'spam' && m.address !== MY_ADDRESS)
       setContacts([...new Map(known.map((m) => [m.address, { name: m.from, address: m.address, score: 1 }])).values()])
@@ -141,43 +148,50 @@ export function App() {
   const search = starView ? 'is:starred' : query.trim()
   const searching = search !== ''
 
-  const enter = ({ email, name }: AccountInfo) => {
-    setMyName(name)
-    recent.current.clear()
-    setCounts(null)
-    setMails([])
-    setFound([])
+  const drop = (all: Mail[], email: string) => all.filter((m) => m.account !== email)
+
+  const enter = (list: AccountInfo[]) => {
+    setMyName(list.find((a) => a.name)?.name ?? '')
+    if (!real) {
+      recent.current.clear()
+      setMails([])
+      setFound([])
+    }
     goTo('inbox')
+    setOnly(null)
     setDialog(null)
     setToast(null)
-    setAccount(email)
+    setAccounts(list)
   }
 
   useEffect(() => {
-    call(window.posta.account())
-      .then((info) => (info ? enter(info) : setAccount(null)))
-      .catch(() => setAccount(null))
+    call(window.posta.accounts())
+      .then((list) => (list.length > 0 ? enter(list) : setAccounts([])))
+      .catch(() => setAccounts([]))
   }, [])
 
   useEffect(() => {
-    if (!account) return
+    if (!real) return
     const timer = setInterval(() => setTick((n) => n + 1), REFRESH)
     return () => clearInterval(timer)
-  }, [account])
+  }, [real])
 
   useEffect(() => {
-    if (!account) return
-    call(window.posta.categories())
-      .then((names) => setGmailCategories(fromGmail(names)))
-      .catch(() => undefined)
-  }, [account, tick])
+    for (const { email } of accounts)
+      call(window.posta.categories(email))
+        .then((list) => setLabels((all) => ({ ...all, [email]: list })))
+        .catch(() => undefined)
+  }, [known, tick])
 
-  const countUnread = () => {
-    call(window.posta.unread()).then(setCounts).catch(() => undefined)
+  const countUnread = (some = accounts.map((a) => a.email)) => {
+    for (const email of some)
+      call(window.posta.unread(email))
+        .then((count) => setCounts((all) => ({ ...all, [email]: count })))
+        .catch(() => undefined)
   }
 
   const view = folder === 'inbox' ? tab : folder === 'archive' ? filter : null
-  useEffect(() => setSelected(new Set()), [folder, view, search])
+  useEffect(() => setSelected(new Set()), [folder, view, search, only])
 
   const inView = (m: Mail) =>
     // Un'etichetta mostra anche le mail ancora in Ricevute.
@@ -187,34 +201,41 @@ export function App() {
       filter === null ||
       (filter === NO_CATEGORY ? m.categoryIds.length === 0 : m.categoryIds.includes(filter)))
 
-  const merge = (old: Mail[], list: Mail[]) => {
+  const merge = (old: Mail[], list: Mail[], email: string) => {
     const fresh = refreshed(old, list).filter((m) => !settling(m))
     const ids = new Set(fresh.map((m) => m.id))
-    return [...old.filter((m) => !ids.has(m.id) && (!inView(m) || settling(m))), ...fresh]
+    return [...old.filter((m) => !ids.has(m.id) && (m.account !== email || !inView(m) || settling(m))), ...fresh]
   }
 
   useEffect(() => {
-    if (!account) return
+    if (!real) return
     let stale = false
     setLoading(true)
-    setProblem('')
-    const load = async () => {
+    setProblems({})
+    // Ogni casella per conto suo: se una è lenta o non risponde, l'altra si vede lo stesso.
+    const loadOne = async (email: string) => {
       try {
         if (search) {
-          const list = await call(window.posta.search(search))
-          if (!stale) setFound((old) => refreshed(old, list))
-        } else {
-          if (!mails.some(inView)) {
-            const saved = await call(window.posta.saved(folder, view))
-            if (!stale) setMails((old) => merge(old, saved))
-          }
-          const list = await call(window.posta.list(folder, view))
-          if (!stale) setMails((old) => merge(old, list))
-          if (folder === 'inbox') countUnread()
+          const list = await call(window.posta.search(email, search))
+          if (!stale) setFound((old) => [...drop(old, email), ...refreshed(old, list)])
+          return
         }
+        if (!mails.some((m) => m.account === email && inView(m))) {
+          const saved = await call(window.posta.saved(email, folder, view))
+          if (!stale) setMails((old) => merge(old, saved, email))
+        }
+        const list = await call(window.posta.list(email, folder, view))
+        if (!stale) setMails((old) => merge(old, list, email))
+        if (folder === 'inbox') countUnread([email])
       } catch (e) {
-        if (!stale) setProblem((e as Error).message)
+        if (stale) return
+        setProblems((all) => ({ ...all, [email]: (e as Error).message }))
+        // I risultati della ricerca di prima non c'entrano più.
+        if (search) setFound((old) => drop(old, email))
       }
+    }
+    const load = async () => {
+      await Promise.all(accounts.map((a) => loadOne(a.email)))
       if (!stale) setLoading(false)
     }
     // Nella ricerca aspetta che abbia finito di scrivere.
@@ -223,16 +244,17 @@ export function App() {
       stale = true
       clearTimeout(timer)
     }
-  }, [account, folder, view, search, tick])
+  }, [known, folder, view, search, tick])
 
   const words = normalize(query).split(/\s+/).filter(Boolean)
   // Con stella: anche quelle appena segnate, che la ricerca di Gmail può non dare subito.
-  const source = starView ? [...new Map([...mails, ...found].map((m) => [codeOf(m.id), m])).values()] : account && searching ? found : mails
+  const source = starView ? [...new Map([...mails, ...found].map((m) => [codeOf(m.id), m])).values()] : real && searching ? found : mails
   const visible = source
     .filter((m) => {
+      if (only && m.account !== only) return false
       if (starView) return m.starred && m.folder !== 'trash' && m.folder !== 'spam'
       if (searching) {
-        if (account) return m.folder !== 'trash' && m.folder !== 'spam'
+        if (real) return m.folder !== 'trash' && m.folder !== 'spam'
         if (m.folder === 'spam' || m.folder === 'trash') return false
         const text = normalize(
           [m.from, m.address, m.to, m.subject, m.body, ...m.attachments.map((a) => a.name)].join(' ')
@@ -265,22 +287,22 @@ export function App() {
     call(window.posta.read(mail.id))
       .then((body) => {
         patch(mail.id, { body, loaded: true })
-        if (mail.unread) countUnread()
+        if (mail.unread && mail.account) countUnread([mail.account])
       })
       .catch((e: Error) => {
         setOpenId(null)
-        setProblem(e.message)
+        setFailure(e.message)
       })
   }
 
-  /** Sposta subito qui e poi su Gmail; se Gmail rifiuta, tutto torna com'era. */
+  /** Sposta subito qui e poi sul server; se rifiuta, tutto torna com'era. */
   const place = async (moves: { mail: Mail; to: Place }[]): Promise<Mail[]> => {
     const now = new Map(
-      moves.map(({ mail, to }) => [mail.id, { ...mail, ...to, id: account ? `${to.folder}:${codeOf(mail.id)}` : mail.id }])
+      moves.map(({ mail, to }) => [mail.id, { ...mail, ...to, id: real ? `${to.folder}:${codeOf(mail.id)}` : mail.id }])
     )
     const after = new Map([...now.values()].map((m) => [m.id, m]))
     // Una mail spedita a sé stessi compare due volte: nel cestino ci va una volta sola.
-    const trashed = new Set(account ? [...after.values()].filter((m) => m.folder === 'trash').map((m) => codeOf(m.id)) : [])
+    const trashed = new Set(real ? [...after.values()].filter((m) => m.folder === 'trash').map((m) => codeOf(m.id)) : [])
     const swap = (all: Mail[]) =>
       all
         .filter((m) => now.has(m.id) || (!after.has(m.id) && !trashed.has(codeOf(m.id))))
@@ -291,7 +313,7 @@ export function App() {
     setMails(swap)
     setFound(swap)
     const moved = [...now.values()]
-    if (!account) return moved
+    if (!real) return moved
     settle(moved)
     try {
       await call(
@@ -300,7 +322,7 @@ export function App() {
         )
       )
       settle(moved)
-      countUnread()
+      countUnread([...new Set(moved.flatMap((m) => m.account ?? []))])
       return moved
     } catch (e) {
       const old = new Map(moves.map(({ mail }) => [now.get(mail.id)!.id, mail]))
@@ -314,7 +336,7 @@ export function App() {
 
   const settle = (list: Mail[]) => list.forEach((m) => recent.current.set(codeOf(m.id), Date.now()))
 
-  /** Con più mail Gmail potrebbe averne accettata una parte: si rilegge la situazione vera. */
+  /** Con più mail il server potrebbe averne accettata una parte: si rilegge la situazione vera. */
   const failed = (list: Mail[], error: Error) => {
     list.forEach((m) => recent.current.delete(codeOf(m.id)))
     setToast(null)
@@ -351,7 +373,7 @@ export function App() {
     setMails(set)
     setFound(set)
     setFailure('')
-    if (!account) return
+    if (!real) return
     settle(list)
     try {
       for (const f of new Set(list.map((m) => m.folder)))
@@ -372,8 +394,10 @@ export function App() {
   }
 
   const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
-  const mine = (mail: Mail) => mail.address === (account ?? MY_ADDRESS)
-  const canArchive = (mail: Mail) => mail.folder === 'inbox' || (!account && mail.folder === 'sent')
+  const mine = (mail: Mail) => (real ? accounts.some((a) => a.email === mail.address.toLowerCase()) : mail.address === MY_ADDRESS)
+  // Su Gmail una mail inviata resta sempre in Inviate, anche con un'etichetta.
+  const onGmail = (mail: Mail) => accounts.some((a) => a.kind === 'gmail' && a.email === mail.account)
+  const canArchive = (mail: Mail) => mail.folder === 'inbox' || (mail.folder === 'sent' && !onGmail(mail))
   const say = (list: unknown[], one: string, many: string) => (list.length === 1 ? one : `${list.length} mail ${many}`)
 
   const archive = (list: Mail[]) =>
@@ -390,10 +414,9 @@ export function App() {
     const list = mailIds.map(mailOf).filter((m) => m !== undefined)
     setDialog(null)
     const place = (mail: Mail): Place => ({
-      // Su Gmail una mail inviata resta sempre in Inviate, anche con un'etichetta.
-      folder: account && mail.folder === 'sent' ? 'sent' : 'archive',
+      folder: onGmail(mail) && mail.folder === 'sent' ? 'sent' : 'archive',
       // Dall'archivio si cambia etichetta; altrove si aggiunge a quelle che ha già.
-      categoryIds: !category ? [] : mail.folder === 'archive' ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
+      categoryIds: !category ? [] : mail.folder === 'archive' || (real && !onGmail(mail)) ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
     })
     const where = category ? ` in ${category.name}` : ''
     move(list.map((mail) => ({ mail, to: place(mail) })), say(list, 'Archiviata', 'archiviate') + where)
@@ -401,7 +424,7 @@ export function App() {
 
   const homeOf = (mail: Mail): Place => {
     const code = codeOf(mail.id)
-    const before = mail.folder === 'trash' ? trashedFrom.find(([id]) => id === code)?.[1] : undefined
+    const before = mail.folder === 'trash' ? trashedFrom.find(([id]) => id === code || code.endsWith(`/${id}`))?.[1] : undefined
     const known = before?.folder ?? (mail.folder === 'archive' ? origin.current.get(code) : undefined)
     const folder = known ?? (mine(mail) ? 'sent' : 'inbox')
     // Un'etichetta può essere stata eliminata nel frattempo.
@@ -449,20 +472,33 @@ export function App() {
       )
     )
 
+  /** Le etichette sono comuni: la modifica si fa in ogni casella. */
+  const everywhere = async (work: (email: string) => Promise<Result<string[]>>) => {
+    const results = await Promise.allSettled(
+      accounts.map(async ({ email }) => {
+        const list = await call(work(email))
+        setLabels((all) => ({ ...all, [email]: list }))
+      })
+    )
+    const bad = results.find((r) => r.status === 'rejected')
+    if (bad) throw bad.reason
+  }
+
   const saveCategory = async (name: string) => {
     if (dialog?.kind !== 'name') return
     const { category, mailIds } = dialog
-    if (account) {
+    if (real) {
       setDialog(null)
       setFailure('')
       try {
-        const names = await call(category ? window.posta.renameCategory(category.id, name) : window.posta.createCategory(name))
-        const list = fromGmail(names)
-        setGmailCategories(list)
         if (category) {
+          await everywhere((email) => window.posta.renameCategory(email, category.id, name))
           renameIn(category.id, name)
           setFilter((f) => (f === category.id ? name : f))
-        } else if (mailIds) archiveIn(mailIds, list.find((c) => c.id === name) ?? null)
+          return
+        }
+        await everywhere((email) => window.posta.createCategory(email, name))
+        if (mailIds) archiveIn(mailIds, fromNames([name])[0]!)
         else setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Archivia.` })
       } catch (e) {
         setFailure((e as Error).message)
@@ -486,10 +522,10 @@ export function App() {
 
   const deleteCategory = async (category: Category) => {
     setDialog(null)
-    if (account) {
+    if (real) {
       setFailure('')
       try {
-        setGmailCategories(fromGmail(await call(window.posta.deleteCategory(category.id))))
+        await everywhere((email) => window.posta.deleteCategory(email, category.id))
       } catch (e) {
         setFailure((e as Error).message)
         return
@@ -504,10 +540,10 @@ export function App() {
     subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`
 
   const send = async (d: Draft) => {
-    if (account) {
-      await call(window.posta.send(await outgoing(d)))
+    if (real) {
+      const note = await call(window.posta.send(await outgoing(d)))
       setDraft(null)
-      setToast({ text: 'Mail inviata' })
+      setToast({ text: note || 'Mail inviata' })
       setTick((n) => n + 1)
       return
     }
@@ -534,7 +570,7 @@ export function App() {
 
   const onFile = async (mail: Mail, file: Attachment, action: FileAction) => {
     if (!file.part) {
-      setToast({ text: 'Questo è un documento finto: per quelli veri collega Gmail.' })
+      setToast({ text: 'Questo è un documento finto: per quelli veri collega la posta.' })
       return
     }
     setToast({ text: 'Scarico il documento…' })
@@ -551,40 +587,55 @@ export function App() {
     }
   }
 
-  const disconnect = async () => {
-    await call(window.posta.disconnect()).catch(() => undefined)
-    setMails(mockMails)
-    setFound([])
-    setProblem('')
-    setLoading(false)
-    goTo('inbox')
+  const disconnect = async ({ email }: AccountInfo) => {
     setDialog(null)
-    setAccount(null)
+    setFailure('')
+    try {
+      const left = await call(window.posta.disconnect(email))
+      setMails((all) => (left.length > 0 ? drop(all, email) : mockMails))
+      setFound((all) => drop(all, email))
+      setProblems({})
+      setLoading(false)
+      goTo('inbox')
+      setOnly(null)
+      setAccounts(left)
+    } catch (e) {
+      setFailure((e as Error).message)
+    }
   }
 
-  if (account === undefined) return null
-  const newIn = (t: Tab) => mails.filter((m) => m.folder === 'inbox' && m.unread && (m.tab ?? 'primary') === t).length
-  const unreadIn: Record<Tab, number> = (account ? counts : null) ?? {
-    primary: newIn('primary'),
-    promotions: newIn('promotions'),
-    social: newIn('social'),
-    updates: newIn('updates')
+  if (known === undefined) return null
+  const TABS = Object.keys(TAB_NAMES) as Tab[]
+  const newIn = (t: Tab, email?: string) =>
+    mails.filter((m) => m.account === email && m.folder === 'inbox' && m.unread && (m.tab ?? 'primary') === t).length
+  const unreadOf = (t: Tab, emails: string[]) =>
+    real ? emails.reduce((sum, email) => sum + (counts[email]?.[t] ?? newIn(t, email)), 0) : newIn(t)
+  const everyone = accounts.map((a) => a.email)
+  const shown = only ? [only] : everyone
+  const unreadIn = Object.fromEntries(TABS.map((t) => [t, unreadOf(t, shown)])) as Record<Tab, number>
+  /** "Gmail" o "Yahoo"; con due caselle dello stesso servizio, l'indirizzo. */
+  const boxName = (a: AccountInfo) => (accounts.filter((b) => b.kind === a.kind).length > 1 ? a.email : KIND_NAMES[a.kind])
+  const boxOf = (mail: Mail) => {
+    const a = accounts.find((x) => x.email === mail.account)
+    return a ? boxName(a) : ''
   }
   const activeCategory = categories.find((c) => c.id === filter)
 
   let content
   if (draft) {
-    content = <Compose initial={draft} contacts={contacts} onClose={() => setDraft(null)} onSend={send} />
+    content = <Compose initial={draft} contacts={contacts} accounts={accounts} onClose={() => setDraft(null)} onSend={send} />
   } else if (open) {
     content = (
       <MailView
+        box={many ? (open.account ?? '') : ''}
         mail={open}
         categories={categories.filter((c) => open.categoryIds.includes(c.id))}
         onBack={() => setOpenId(null)}
         onReply={() =>
           setDraft({
             ...EMPTY_DRAFT,
-            to: open.address === (account ?? MY_ADDRESS) ? open.to : (open.replyTo ?? open.address),
+            from: open.account,
+            to: mine(open) ? open.to : (open.replyTo ?? open.address),
             subject: withPrefix('Re:', open.subject),
             quote: quoteOf(open),
             replyId: open.id
@@ -593,6 +644,7 @@ export function App() {
         onForward={() =>
           setDraft({
             ...EMPTY_DRAFT,
+            from: open.account,
             subject: withPrefix('I:', open.subject),
             quote: quoteOf(open),
             attachments: open.attachments.map((a) => ({ ...a, mailId: open.id }))
@@ -678,7 +730,7 @@ export function App() {
         )}
         {loading && ((searching && !starView) || visible.length === 0) ? (
           <p className="empty">{searching && !starView ? 'Cerco…' : 'Carico la posta…'}</p>
-        ) : problem && visible.length === 0 ? null : folder === 'archive' && showFiles && !searching ? (
+        ) : visible.length === 0 && shown.some((email) => problems[email]) ? null : folder === 'archive' && showFiles && !searching ? (
           files.length > 0 ? (
             <ul className="files">
               {files.map(({ file, m, key }) => (
@@ -696,6 +748,7 @@ export function App() {
         ) : (
           <MailList
             mails={visible}
+            boxOf={many && !only ? boxOf : undefined}
             categories={categories}
             emptyText={
               starView
@@ -715,19 +768,19 @@ export function App() {
             onOpen={openMail}
           />
         )}
-        {account && visible.length >= 100 && (
-          <p className="empty">Qui ci sono le ultime 100. Per trovare le altre usa Cerca.</p>
+        {real && visible.length >= 100 && (
+          <p className="empty">Qui ci sono le ultime 100{many ? ' di ogni casella' : ''}. Per trovare le altre usa Cerca.</p>
         )}
       </>
     )
   }
 
   return (
-    <Images.Provider value={!!account && images}>
+    <Images.Provider value={real && images}>
     <div className="app">
       <Sidebar
         folder={folder}
-        unread={Object.values(unreadIn).reduce((a, b) => a + b, 0)}
+        unread={TABS.reduce((sum, t) => sum + unreadOf(t, everyone), 0)}
         textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
@@ -745,23 +798,44 @@ export function App() {
           setStarView(true)
         }}
         onOpen={goTo}
-        onWrite={() => setDraft(EMPTY_DRAFT)}
+        onWrite={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}
         onTextSize={setTextSize}
       />
       <main>
-        {account ? (
+        {real ? (
           <div className="demo">
-            <span>
-              Casella: <strong>{account}</strong>
-            </span>
+            {many ? (
+              <div className="switch-place">
+                <div className="switch" role="group" aria-label="Caselle">
+                  <button aria-pressed={only === null} disabled={draft !== null} onClick={() => setOnly(null)}>
+                    Tutte le caselle
+                  </button>
+                  {accounts.map((a) => (
+                    <button
+                      key={a.email}
+                      title={a.email}
+                      aria-pressed={only === a.email}
+                      disabled={draft !== null}
+                      onClick={() => {
+                        setOpenId(null)
+                        setOnly(a.email)
+                      }}
+                    >
+                      {boxName(a)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <span>
+                Casella: <strong>{accounts[0]!.email}</strong>
+              </span>
+            )}
             <button className="btn" disabled={loading} onClick={() => setTick((n) => n + 1)}>
               {loading ? 'Aggiorno…' : 'Aggiorna'}
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: 'settings' })}>
+            <button className="btn" disabled={draft !== null} onClick={() => setDialog({ kind: 'settings' })}>
               Impostazioni
-            </button>
-            <button className="btn" disabled={draft !== null} onClick={() => setDialog({ kind: 'disconnect' })}>
-              Scollega
             </button>
           </div>
         ) : (
@@ -769,7 +843,7 @@ export function App() {
             <span>Versione di prova: le mail sono finte e niente viene spedito.</span>
             {!draft && (
               <button className="btn" onClick={() => setDialog({ kind: 'connect' })}>
-                Collega Gmail
+                Collega la posta
               </button>
             )}
           </div>
@@ -779,10 +853,14 @@ export function App() {
             {failure}
           </p>
         )}
-        {problem && (
-          <p className="error problem" role="alert">
-            {problem}
-          </p>
+        {accounts.map(
+          ({ email }) =>
+            problems[email] && (
+              <p key={email} className="error problem" role="alert">
+                {many && `${email}: `}
+                {problems[email]}
+              </p>
+            )
         )}
         {!draft && !open && (
           <div className="search">
@@ -814,9 +892,12 @@ export function App() {
         </div>
       )}
 
-      {dialog?.kind === 'connect' && <Connect onDone={enter} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'connect' && <Connect name={myName} onDone={enter} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && (
         <Settings
+          accounts={accounts}
+          onAdd={() => setDialog({ kind: 'connect' })}
+          onRemove={(account) => setDialog({ kind: 'disconnect', account })}
           name={myName}
           images={images}
           onDone={(name, show) => {
@@ -828,13 +909,13 @@ export function App() {
         />
       )}
       {dialog?.kind === 'disconnect' && (
-        <Modal title="Scollegare la casella?" onClose={() => setDialog(null)}>
-          <p>Le mail restano su Gmail. Per rileggerle qui servirà di nuovo la password per le app.</p>
+        <Modal title={`Scollegare ${dialog.account.email}?`} onClose={() => setDialog(null)}>
+          <p>Le mail restano su {KIND_NAMES[dialog.account.kind]}. Per rileggerle qui servirà di nuovo la password per le app.</p>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setDialog(null)}>
               No, lasciala
             </button>
-            <button className="btn danger" onClick={() => void disconnect()}>
+            <button className="btn danger" onClick={() => void disconnect(dialog.account)}>
               Scollega casella
             </button>
           </div>
@@ -867,7 +948,7 @@ export function App() {
         <Modal title={`Eliminare l’etichetta ${dialog.category.name}?`} onClose={() => setDialog(null)}>
           <p>
             Le mail non si perdono: restano in Archivio, senza etichetta.
-            {account && ' L’etichetta sparisce anche da Gmail.'}
+            {real && ` L’etichetta sparisce anche da ${[...new Set(accounts.map((a) => KIND_NAMES[a.kind]))].join(' e ')}.`}
           </p>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setDialog(null)}>

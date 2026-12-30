@@ -30,6 +30,7 @@ test: $(DEPS)
 	$(NPM) run build
 	$(NPM) run test:ui -- $(ELECTRON) .
 	$(NPM) run test:gmail -- $(ELECTRON) .
+	$(NPM) run test:yahoo -- $(ELECTRON) .
 	$(NPM) run test:scanner -- $(ELECTRON) .
 
 # Scarica le dipendenze solo la prima volta o quando cambiano.

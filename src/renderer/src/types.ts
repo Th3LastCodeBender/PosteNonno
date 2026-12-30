@@ -1,3 +1,8 @@
+/** Servizi di posta che l'app sa usare. */
+export type Kind = 'gmail' | 'yahoo'
+
+export const KIND_NAMES: Record<Kind, string> = { gmail: 'Gmail', yahoo: 'Yahoo' }
+
 export type Folder = 'inbox' | 'sent' | 'archive' | 'trash' | 'spam'
 
 /** Schede di Gmail dentro Ricevute. */
@@ -15,7 +20,10 @@ export interface Attachment {
 }
 
 export interface Mail {
+  /** Nella posta vera "cartella:casella/codice". */
   id: string
+  /** Casella in cui si trova; le mail finte non ce l'hanno. */
+  account?: string
   folder: Folder
   /** Solo in Ricevute; senza, vale "Principale". */
   tab?: Tab
@@ -48,6 +56,7 @@ export interface Move {
 }
 
 export interface AccountInfo {
+  kind: Kind
   email: string
   name: string
 }
@@ -59,6 +68,8 @@ export interface Category {
 }
 
 export interface Draft {
+  /** Casella da cui parte. */
+  from?: string | undefined
   to: string
   subject: string
   body: string
@@ -69,6 +80,7 @@ export interface Draft {
 }
 
 export interface Outgoing {
+  from: string
   to: string
   subject: string
   text: string
@@ -91,24 +103,26 @@ export interface Scanner {
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export interface PostaApi {
-  account: () => Promise<Result<AccountInfo | null>>
-  connect: (email: string, password: string, name: string) => Promise<Result<AccountInfo>>
+  accounts: () => Promise<Result<AccountInfo[]>>
+  /** Aggiunge una casella, o ne cambia la password; torna tutte quelle collegate. */
+  connect: (kind: Kind, email: string, password: string, name: string) => Promise<Result<AccountInfo[]>>
   setName: (name: string) => Promise<Result<string>>
-  disconnect: () => Promise<Result<void>>
+  disconnect: (email: string) => Promise<Result<AccountInfo[]>>
   /** view: in Archivio null tutto, '' senza etichetta, o un'etichetta; in Ricevute la scheda o null. */
-  saved: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
-  list: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
+  saved: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
+  list: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   move: (moves: Move[]) => Promise<Result<void>>
   mark: (ids: string[], folder: Folder, flag: Flag, on: boolean) => Promise<Result<void>>
   /** Quante da leggere in ogni scheda. */
-  unread: () => Promise<Result<Record<Tab, number>>>
-  categories: () => Promise<Result<string[]>>
-  createCategory: (name: string) => Promise<Result<string[]>>
-  renameCategory: (id: string, name: string) => Promise<Result<string[]>>
-  deleteCategory: (id: string) => Promise<Result<string[]>>
-  search: (query: string) => Promise<Result<Mail[]>>
+  unread: (email: string) => Promise<Result<Record<Tab, number>>>
+  categories: (email: string) => Promise<Result<string[]>>
+  createCategory: (email: string, name: string) => Promise<Result<string[]>>
+  renameCategory: (email: string, id: string, name: string) => Promise<Result<string[]>>
+  deleteCategory: (email: string, id: string) => Promise<Result<string[]>>
+  search: (email: string, query: string) => Promise<Result<Mail[]>>
   read: (id: string) => Promise<Result<string>>
-  send: (mail: Outgoing) => Promise<Result<void>>
+  /** Torna un avviso, di solito vuoto. */
+  send: (mail: Outgoing) => Promise<Result<string>>
   scanners: () => Promise<Result<Scanner[]>>
   /** Una pagina in JPEG. */
   scan: (id: string) => Promise<Result<Uint8Array>>
@@ -116,7 +130,8 @@ export interface PostaApi {
   contacts: () => Promise<Result<Contact[]>>
   /** Immagine del mittente, vuota se non c'è. */
   avatar: (address: string) => Promise<Result<string>>
-  google: () => Promise<Result<void>>
+  /** Apre la pagina dove si crea la password per le app. */
+  passwordPage: (kind: Kind) => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
 }

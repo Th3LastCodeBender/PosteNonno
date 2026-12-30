@@ -5,10 +5,14 @@ import type { Contact, Mail } from '../renderer/src/types'
 
 // Copia locale: elenchi e testi già letti, cifrati come la password. Serve ad aprire subito e senza internet.
 
-interface Copy {
+interface Box {
   lists: Record<string, Mail[]>
   bodies: Record<string, string>
   categories: string[]
+}
+
+interface Copy {
+  boxes: Record<string, Box>
   contacts: Contact[]
   avatars: Record<string, { image: string; at: number }>
 }
@@ -16,7 +20,7 @@ interface Copy {
 const MAX_BODIES = 300
 const MAX_LENGTH = 200_000
 const file = () => join(app.getPath('userData'), 'copia.bin')
-const empty = (): Copy => ({ lists: {}, bodies: {}, categories: [], contacts: [], avatars: {} })
+const empty = (): Copy => ({ boxes: {}, contacts: [], avatars: {} })
 
 let copy: Copy | null = null
 let timer: NodeJS.Timeout | null = null
@@ -24,7 +28,9 @@ let timer: NodeJS.Timeout | null = null
 export function local(): Copy {
   if (copy) return copy
   try {
-    copy = existsSync(file()) ? { ...empty(), ...(JSON.parse(safeStorage.decryptString(readFileSync(file()))) as Copy) } : empty()
+    const saved = existsSync(file()) ? (JSON.parse(safeStorage.decryptString(readFileSync(file()))) as Partial<Copy>) : {}
+    const { boxes, contacts, avatars } = { ...empty(), ...saved }
+    copy = { boxes, contacts, avatars }
   } catch {
     copy = empty()
   }
@@ -49,13 +55,30 @@ export function keep(change: (copy: Copy) => void): void {
   timer ??= setTimeout(flush, 3000)
 }
 
-export function keepBody(gid: string, body: string): void {
+export function box(email: string): Box {
+  return local().boxes[email] ?? { lists: {}, bodies: {}, categories: [] }
+}
+
+export function keepBox(email: string, change: (box: Box) => void): void {
+  keep((c) => change((c.boxes[email] ??= { lists: {}, bodies: {}, categories: [] })))
+}
+
+export function keepBody(email: string, gid: string, body: string): void {
   if (body.length > MAX_LENGTH) return
-  keep((c) => {
+  keepBox(email, (c) => {
     c.bodies[gid] = body
     // Le chiavi numeriche lunghe restano in ordine di inserimento: escono le più vecchie.
     for (const old of Object.keys(c.bodies).slice(0, -MAX_BODIES)) delete c.bodies[old]
   })
+}
+
+/** Casella scollegata: via le sue mail, e gli indirizzi si rileggono dalle altre. */
+export function forgetBox(email: string): void {
+  keep((c) => {
+    delete c.boxes[email]
+    c.contacts = []
+  })
+  flush()
 }
 
 export function forget(): void {

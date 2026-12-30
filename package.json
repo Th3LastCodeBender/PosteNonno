@@ -13,6 +13,7 @@
     "installer:mac": "npm run build && electron-builder --mac --arm64 --x64 --publish never",
     "test:ui": "node test/ui.cjs",
     "test:gmail": "node test/gmail.cjs",
+    "test:yahoo": "node test/yahoo.cjs",
     "test:scanner": "node test/scanner.cjs"
   },
   "build": {

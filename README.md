@@ -17,14 +17,30 @@ Senza make:
 Senza un Mac: su GitHub, Actions > "Installer Mac" > Run workflow.
 I file .dmg: arm64 per i Mac con chip Apple (M1 e successivi), x64 per quelli Intel.
 
-## Collegare Gmail
+## Collegare le caselle
+
+Si possono collegare più caselle, Gmail e Yahoo: la prima con "Collega la posta", le altre da
+Impostazioni > "Aggiungi casella". Le mail stanno tutte insieme; i pulsanti in alto ne mostrano una sola.
+
+### Gmail
 
 1. Attiva la verifica in due passaggi sull'account Google.
-2. Nell'app: "Collega Gmail" > "Apri la pagina di Google", crea una password per le app.
+2. Nell'app: "Collega la posta" > "Gmail" > "Apri la pagina di Google", crea una password per le app.
 3. Inserisci indirizzo e password per le app (non quella solita).
 
+### Yahoo
+
+1. Nell'app scegli "Yahoo" > "Apri la pagina di Yahoo" e crea una password per le app (in Sicurezza).
+2. Inserisci indirizzo e password per le app.
+
+Su Yahoo le etichette sono cartelle, quindi ogni mail ne ha al massimo una. Eliminando un'etichetta le
+sue mail passano prima in archivio. Le schede Promozioni, Social e Aggiornamenti sono solo di Gmail:
+le mail di Yahoo stanno in Principale.
+
+### Cosa cambia nelle caselle
+
 Quello che si fa nell'app succede anche su Gmail: le mail aperte risultano lette, "Archivia" le toglie
-da Posta in arrivo, le categorie sono etichette, "Elimina" sposta nel cestino. Niente viene cancellato
+da Posta in arrivo, le etichette sono quelle di Gmail, "Elimina" sposta nel cestino. Niente viene cancellato
 per sempre dall'app; Gmail svuota da solo il cestino dopo 30 giorni.
 La password e la copia locale delle mail restano sul computer, cifrate dal sistema.
 
@@ -44,7 +60,7 @@ Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indiri
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer
-2. Lettura: Gmail (fatto: IMAP, allegati, ricerca), poi Yahoo
+2. Lettura: Gmail e Yahoo insieme (fatto: IMAP, allegati, ricerca; Yahoo provato solo con un server finto)
 3. Scrittura: invio (SMTP), risposte, controlli (fatto)
 4. Archivio: categorie salvate come etichette su Gmail, copia locale (fatto)
 5. Scanner di rete eSCL/AirScan, provato con Epson ET-2550: PDF (fatto), poi OCR

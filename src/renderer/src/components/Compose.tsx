@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileSize } from '../format'
-import type { Contact, Draft } from '../types'
+import type { AccountInfo, Contact, Draft } from '../types'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 import { Recipients } from './Recipients'
@@ -9,11 +9,12 @@ import { Scan } from './Scan'
 interface Props {
   initial: Draft
   contacts: Contact[]
+  accounts: AccountInfo[]
   onClose: () => void
   onSend: (draft: Draft) => Promise<void>
 }
 
-export function Compose({ initial, contacts, onClose, onSend }: Props) {
+export function Compose({ initial, contacts, accounts, onClose, onSend }: Props) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
@@ -69,6 +70,16 @@ export function Compose({ initial, contacts, onClose, onSend }: Props) {
           <Icon name="back" /> Indietro
         </button>
       </div>
+      {accounts.length > 1 && (
+        <label>
+          Da
+          <select aria-label="Da" value={draft.from} onChange={(e) => set({ from: e.target.value })}>
+            {accounts.map((a) => (
+              <option key={a.email}>{a.email}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <Recipients
         value={draft.to}
         contacts={contacts}

@@ -4,26 +4,52 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Contact, type Folder, type Move, type Outgoing, type Place } from '../renderer/src/types'
-import { forgetAccount, loadAccount, saveAccount } from './account'
+import { FOLDER_NAMES, type AccountInfo, type Contact, type Folder, type Kind, type Move, type Outgoing, type Place } from '../renderer/src/types'
+import { loadAccounts, saveAccounts, type Account } from './account'
 import { avatar } from './avatars'
 import * as copy from './copy'
-import * as gmail from './gmail'
+import { Gmail } from './gmail'
+import { explain, type Mailbox } from './mailbox'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
+import { Yahoo } from './yahoo'
 
 // Gli altri tipi (programmi, script) si possono solo salvare.
 const CAN_OPEN = new Set(
   '.pdf .jpg .jpeg .png .gif .webp .heic .tif .tiff .txt .rtf .doc .docx .xls .xlsx .ppt .pptx .odt .ods .odp'.split(' ')
 )
+const PASSWORD_PAGES: Record<Kind, string> = {
+  gmail: 'https://myaccount.google.com/apppasswords',
+  yahoo: 'https://login.yahoo.com/account/security'
+}
 let temp = ''
+const boxes = new Map<string, Mailbox>()
+
+const boxFor = (account: Account): Mailbox => (account.kind === 'yahoo' ? new Yahoo(account) : new Gmail(account))
+const infos = (): AccountInfo[] => [...boxes.values()].map(({ account: { kind, email, name } }) => ({ kind, email, name }))
+const kindOf = (value: unknown): Kind => (value === 'yahoo' ? 'yahoo' : 'gmail')
+
+/** Gli errori tecnici diventano frasi che dicono di quale servizio si parla. */
+async function ask<T>(box: Mailbox, work: (box: Mailbox) => Promise<T>): Promise<T> {
+  try {
+    return await work(box)
+  } catch (error) {
+    throw new Error(explain(error, box.name))
+  }
+}
+
+function boxOf(email: unknown): Mailbox {
+  const box = boxes.get(String(email))
+  if (!box) throw new Error('Questa casella non è collegata.')
+  return box
+}
 
 function handle(name: string, work: (...args: unknown[]) => unknown): void {
   ipcMain.handle(name, async (_event, ...args: unknown[]) => {
     try {
       return { ok: true, value: await work(...args) }
     } catch (error) {
-      return { ok: false, error: gmail.explain(error) }
+      return { ok: false, error: explain(error) }
     }
   })
 }
@@ -33,11 +59,23 @@ function folderOf(value: unknown): Folder {
   return value as Folder
 }
 
-/** L'id è "cartella:codice Gmail"; conta solo il codice, perché la mail può spostarsi. */
-function gidOf(value: unknown): string {
-  const gid = String(value).split(':')[1] ?? ''
-  if (!/^\d{1,20}$/.test(gid)) throw new Error('Mail sconosciuta.')
-  return gid
+/** L'id è "cartella:casella/codice"; la cartella non conta, perché la mail può spostarsi. */
+function mailOf(value: unknown): { box: Mailbox; gid: string } {
+  const [, email, gid] = /^[a-z]+:(.+)\/([\w-]{1,255})$/.exec(String(value)) ?? []
+  if (!gid) throw new Error('Mail sconosciuta.')
+  return { box: boxOf(email), gid }
+}
+
+/** Le caselle lavorano insieme; ognuna riceve solo le sue mail. */
+async function split<T>(list: T[], id: (item: T) => unknown, work: (box: Mailbox, items: { gid: string; item: T }[]) => Promise<void>) {
+  const groups = new Map<Mailbox, { gid: string; item: T }[]>()
+  for (const item of several(list)) {
+    const { box, gid } = mailOf(id(item))
+    groups.set(box, [...(groups.get(box) ?? []), { gid, item }])
+  }
+  const results = await Promise.allSettled([...groups].map(([box, items]) => ask(box, (b) => work(b, items))))
+  const bad = results.find((r) => r.status === 'rejected')
+  if (bad) throw bad.reason
 }
 
 function placeOf(value: unknown): Place {
@@ -51,11 +89,12 @@ function several<T>(value: T[]): T[] {
   return value
 }
 
-async function read(gid: string): Promise<string> {
-  const saved = copy.local().bodies[gid]
+async function read(id: unknown): Promise<string> {
+  const { box, gid } = mailOf(id)
+  const saved = copy.box(box.account.email).bodies[gid]
   try {
-    const body = await gmail.read(gid)
-    copy.keepBody(gid, body)
+    const body = await ask(box, (b) => b.read(gid))
+    copy.keepBody(box.account.email, gid, body)
     return body
   } catch (error) {
     if (saved !== undefined) return saved
@@ -63,9 +102,9 @@ async function read(gid: string): Promise<string> {
   }
 }
 
-async function categories(work: Promise<string[]>): Promise<string[]> {
-  const list = await work
-  copy.keep((c) => (c.categories = list))
+async function categories(box: Mailbox, work: (box: Mailbox) => Promise<string[]>): Promise<string[]> {
+  const list = await ask(box, work)
+  copy.keepBox(box.account.email, (c) => (c.categories = list))
   return list
 }
 
@@ -87,8 +126,9 @@ function safeName(value: unknown): string {
 }
 
 async function store(id: unknown, part: unknown, path: string): Promise<void> {
+  const { box, gid } = mailOf(id)
   try {
-    await gmail.download(gidOf(id), parsePart(part), (content: Readable) => pipeline(content, createWriteStream(path)))
+    await ask(box, (b) => b.download(gid, parsePart(part), (content: Readable) => pipeline(content, createWriteStream(path))))
   } catch (error) {
     await rm(path, { force: true })
     throw error
@@ -100,37 +140,48 @@ async function store(id: unknown, part: unknown, path: string): Promise<void> {
 
 async function fileContent(file: Outgoing['files'][number]): Promise<Buffer> {
   if ('data' in file) return Buffer.from(file.data)
-  // Mail inoltrata: il documento si riprende da Gmail.
+  // Mail inoltrata: il documento si riprende dalla sua casella.
+  const { box, gid } = mailOf(file.mailId)
+  const part = parsePart(file.part)
   const chunks: Buffer[] = []
-  await gmail.download(gidOf(file.mailId), parsePart(file.part), async (content) => {
-    for await (const chunk of content) chunks.push(chunk as Buffer)
-  })
+  await ask(box, (b) =>
+    b.download(gid, part, async (content) => {
+      for await (const chunk of content) chunks.push(chunk as Buffer)
+    })
+  )
   return Buffer.concat(chunks)
 }
 
 let reading: Promise<Contact[]> | null = null
 
-/** Subito quelli già noti; una volta per avvio si rileggono da Gmail. */
+async function readContacts(): Promise<Contact[]> {
+  const used = [...boxes.values()]
+  const results = await Promise.allSettled(used.map((b) => b.contacts()))
+  if (results.every((r) => r.status === 'rejected')) throw new Error('Indirizzi non disponibili.')
+  const all = new Map<string, Contact>()
+  for (const c of results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))) {
+    if (boxes.has(c.address)) continue
+    const old = all.get(c.address)
+    all.set(c.address, old ? { ...old, name: old.name || c.name, score: old.score + c.score } : c)
+  }
+  const list = [...all.values()].sort((a, b) => b.score - a.score).slice(0, 2000)
+  // Nel frattempo una casella può essere stata aggiunta o tolta.
+  if (used.length === boxes.size && used.every((b) => boxes.get(b.account.email) === b)) copy.keep((c) => (c.contacts = list))
+  return list
+}
+
+/** Subito quelli già noti; una volta per avvio si rileggono dalle caselle. */
 async function contacts(): Promise<Contact[]> {
-  const email = loadAccount()?.email
-  reading ??= gmail
-    .contacts()
-    .then((list) => {
-      // Nel frattempo la casella può essere stata scollegata.
-      if (loadAccount()?.email === email) copy.keep((c) => (c.contacts = list))
-      return list
-    })
-    .catch(() => {
-      reading = null
-      return copy.local().contacts
-    })
+  reading ??= readContacts().catch(() => {
+    reading = null
+    return copy.local().contacts
+  })
   const saved = copy.local().contacts
   return saved.length > 0 ? saved : reading
 }
 
-async function sendMail(mail: Outgoing): Promise<void> {
-  const account = loadAccount()
-  if (!account) throw new Error('Nessuna casella collegata.')
+async function sendMail(mail: Outgoing): Promise<string> {
+  const box = boxOf(mail.from)
   const to = recipients(mail.to)
   const files: Letter['files'] = []
   let total = 0
@@ -141,20 +192,23 @@ async function sendMail(mail: Outgoing): Promise<void> {
     files.push({ filename: safeName(file.name), content })
   }
   // Se la mail originale non c'è più, la risposta parte lo stesso.
-  const thread = mail.replyId ? await gmail.thread(gidOf(mail.replyId)).catch(() => null) : null
-  await send(account, { to, subject: String(mail.subject), text: String(mail.text), files, thread })
+  const original = mail.replyId ? mailOf(mail.replyId) : null
+  const thread = original ? await original.box.thread(original.gid).catch(() => null) : null
+  const letter = { to, subject: String(mail.subject), text: String(mail.text), files, thread }
+  const note = await send(box.account, letter, (messageId, raw) => box.keepSent(messageId, raw))
   copy.keep((c) => {
     for (const address of to.map((a) => a.toLowerCase())) {
       const known = c.contacts.find((x) => x.address === address)
       if (known) known.score += 5
-      else c.contacts.push({ name: '', address, score: 5 })
+      else if (!boxes.has(address)) c.contacts.push({ name: '', address, score: 5 })
     }
   })
+  return note
 }
 
 export function setupIpc(): void {
-  gmail.use(loadAccount())
-  powerMonitor.on('resume', gmail.drop)
+  for (const account of loadAccounts()) boxes.set(account.email, boxFor(account))
+  powerMonitor.on('resume', () => boxes.forEach((b) => b.drop()))
   app.on('quit', () => {
     copy.flush()
     try {
@@ -164,57 +218,81 @@ export function setupIpc(): void {
     }
   })
 
-  handle('account', () => {
-    const account = loadAccount()
-    return account && { email: account.email, name: account.name ?? '' }
-  })
+  const save = () => saveAccounts([...boxes.values()].map((b) => b.account))
+  handle('accounts', infos)
   handle('setName', (name) => {
-    const account = loadAccount()
-    if (!account) throw new Error('Nessuna casella collegata.')
-    saveAccount({ ...account, name: nameOf(name) })
+    for (const { account } of boxes.values()) account.name = nameOf(name)
+    save()
     return nameOf(name)
   })
-  handle('connect', async (email, password, name) => {
-    const login = { email: String(email).trim(), password: String(password).replace(/\s/g, ''), name: nameOf(name) }
-    await gmail.check(login)
-    copy.forget()
+  handle('connect', async (kind, address, password, name) => {
+    const email = String(address).trim().toLowerCase()
+    const box = boxFor({ kind: kindOf(kind), email, password: String(password).replace(/\s/g, ''), name: nameOf(name) })
+    try {
+      await ask(box, (b) => b.check())
+      const old = boxes.get(email)
+      boxes.set(email, box)
+      try {
+        save()
+      } catch (error) {
+        if (old) boxes.set(email, old)
+        else boxes.delete(email)
+        throw error
+      }
+      old?.close()
+    } catch (error) {
+      box.close()
+      throw error
+    }
     reading = null
-    saveAccount(login)
-    gmail.use(login)
-    return { email: login.email, name: login.name }
+    return infos()
   })
-  handle('disconnect', () => {
-    forgetAccount()
-    copy.forget()
+  handle('disconnect', (email) => {
+    const box = boxOf(email)
+    boxes.delete(box.account.email)
+    box.close()
+    save()
     reading = null
-    gmail.use(null)
+    if (boxes.size === 0) copy.forget()
+    else copy.forgetBox(box.account.email)
+    return infos()
   })
-  handle('saved', (folder, category) => copy.local().lists[`${folderOf(folder)}|${String(category)}`] ?? [])
-  handle('list', async (folder, category) => {
-    const list = await gmail.list(folderOf(folder), category === null ? null : String(category))
-    copy.keep((c) => (c.lists[`${folderOf(folder)}|${String(category)}`] = list))
+  handle('saved', (email, folder, view) => copy.box(boxOf(email).account.email).lists[`${folderOf(folder)}|${String(view)}`] ?? [])
+  handle('list', async (email, folder, view) => {
+    const box = boxOf(email)
+    const list = await ask(box, (b) => b.list(folderOf(folder), view === null ? null : String(view)))
+    // Se nel frattempo è stata scollegata, non deve restarne traccia.
+    if (boxes.get(box.account.email) === box)
+      copy.keepBox(box.account.email, (c) => (c.lists[`${folderOf(folder)}|${String(view)}`] = list))
     return list
   })
   handle('move', (moves) =>
-    gmail.move(several(moves as Move[]).map((m) => ({ id: gidOf(m.id), from: placeOf(m.from), to: placeOf(m.to) })))
+    split(moves as Move[], (m) => m.id, (box, items) =>
+      box.move(items.map(({ gid, item }) => ({ id: gid, from: placeOf(item.from), to: placeOf(item.to) })))
+    )
   )
   handle('mark', (ids, folder, flag, on) =>
-    gmail.mark(several(ids as string[]).map(gidOf), folderOf(folder), flag === 'starred' ? 'starred' : 'unread', on === true)
+    split(ids as string[], (id) => id, (box, items) =>
+      box.mark(items.map((i) => i.gid), folderOf(folder), flag === 'starred' ? 'starred' : 'unread', on === true)
+    )
   )
-  handle('unread', gmail.unread)
-  handle('categories', () => categories(gmail.categories()).catch(() => copy.local().categories))
-  handle('createCategory', (name) => categories(gmail.createCategory(String(name))))
-  handle('renameCategory', (id, name) => categories(gmail.renameCategory(String(id), String(name))))
-  handle('deleteCategory', (id) => categories(gmail.deleteCategory(String(id))))
-  handle('search', (query) => gmail.search(String(query).slice(0, 200)))
-  handle('read', (id) => read(gidOf(id)))
+  handle('unread', (email) => ask(boxOf(email), (b) => b.unread()))
+  handle('categories', (email) => {
+    const box = boxOf(email)
+    return categories(box, (b) => b.categories()).catch(() => copy.box(box.account.email).categories)
+  })
+  handle('createCategory', (email, name) => categories(boxOf(email), (b) => b.createCategory(String(name))))
+  handle('renameCategory', (email, id, name) => categories(boxOf(email), (b) => b.renameCategory(String(id), String(name))))
+  handle('deleteCategory', (email, id) => categories(boxOf(email), (b) => b.deleteCategory(String(id))))
+  handle('search', (email, query) => ask(boxOf(email), (b) => b.search(String(query).slice(0, 200))))
+  handle('read', read)
   handle('send', (mail) => sendMail(mail as Outgoing))
   handle('scanners', scanners)
   handle('scan', (id) => scan(String(id)))
   handle('stopScan', stopScan)
   handle('contacts', contacts)
   handle('avatar', (address) => avatar(String(address)))
-  handle('google', () => shell.openExternal('https://myaccount.google.com/apppasswords'))
+  handle('passwordPage', (kind) => shell.openExternal(PASSWORD_PAGES[kindOf(kind)]))
 
   handle('openFile', async (id, part, fileName) => {
     const name = safeName(fileName)

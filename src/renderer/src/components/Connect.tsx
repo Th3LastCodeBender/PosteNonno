@@ -1,11 +1,19 @@
 import { useState } from 'react'
 import { call } from '../api'
-import type { AccountInfo } from '../types'
+import { KIND_NAMES, type AccountInfo, type Kind } from '../types'
 import { Modal } from './Modal'
 
-export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) => void; onClose: () => void }) {
+interface ConnectProps {
+  /** Già scelto collegando un'altra casella. */
+  name: string
+  onDone: (accounts: AccountInfo[]) => void
+  onClose: () => void
+}
+
+export function Connect({ name: known, onDone, onClose }: ConnectProps) {
+  const [kind, setKind] = useState<Kind>('gmail')
   const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(known)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -14,7 +22,7 @@ export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) =>
     setBusy(true)
     setError('')
     try {
-      onDone(await call(window.posta.connect(email, password, name)))
+      onDone(await call(window.posta.connect(kind, email, password, name)))
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -22,13 +30,36 @@ export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) =>
   }
 
   return (
-    <Modal title="Collega Gmail" onClose={() => !busy && onClose()}>
-      <p>
-        Serve una <strong>password per le app</strong>: 16 lettere create da Google solo per Posta. Prima va attivata la
-        verifica in due passaggi.
-      </p>
-      <button className="btn" onClick={() => void window.posta.google()}>
-        Apri la pagina di Google
+    <Modal title="Collega una casella" onClose={() => !busy && onClose()}>
+      <div className="chips" role="group" aria-label="Servizio">
+        {(Object.keys(KIND_NAMES) as Kind[]).map((k) => (
+          <button
+            key={k}
+            className="chip"
+            disabled={busy}
+            aria-pressed={kind === k}
+            onClick={() => {
+              setKind(k)
+              setError('')
+            }}
+          >
+            {KIND_NAMES[k]}
+          </button>
+        ))}
+      </div>
+      {kind === 'gmail' ? (
+        <p>
+          Serve una <strong>password per le app</strong>: 16 lettere create da Google solo per Posta. Prima va attivata la
+          verifica in due passaggi.
+        </p>
+      ) : (
+        <p>
+          Serve una <strong>password per le app</strong>: 16 lettere create da Yahoo solo per Posta. Nella pagina di Yahoo
+          si trova in Sicurezza, alla voce “password per le app”.
+        </p>
+      )}
+      <button className="btn" onClick={() => void window.posta.passwordPage(kind)}>
+        Apri la pagina di {kind === 'gmail' ? 'Google' : 'Yahoo'}
       </button>
       <form
         className="connect"
@@ -38,7 +69,7 @@ export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) =>
         }}
       >
         <label>
-          Indirizzo Gmail
+          Indirizzo {KIND_NAMES[kind]}
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
@@ -68,18 +99,38 @@ export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) =>
 }
 
 interface SettingsProps {
+  accounts: AccountInfo[]
+  onAdd: () => void
+  onRemove: (account: AccountInfo) => void
   name: string
   images: boolean
   onDone: (name: string, images: boolean) => void
   onClose: () => void
 }
 
-export function Settings({ name, images, onDone, onClose }: SettingsProps) {
+export function Settings({ accounts, onAdd, onRemove, name, images, onDone, onClose }: SettingsProps) {
   const [show, setShow] = useState(images)
   const [value, setValue] = useState(name)
   const [error, setError] = useState('')
   return (
     <Modal title="Impostazioni" onClose={onClose}>
+      <h2>Caselle</h2>
+      <ul className="accounts">
+        {accounts.map((a) => (
+          <li key={a.email}>
+            <span>
+              {a.email}
+              <small>{KIND_NAMES[a.kind]}</small>
+            </span>
+            <button className="btn danger" aria-label={`Scollega ${a.email}`} onClick={() => onRemove(a)}>
+              Scollega
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button className="btn settings-end" onClick={onAdd}>
+        Aggiungi casella
+      </button>
       <form
         onSubmit={(e) => {
           e.preventDefault()

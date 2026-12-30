@@ -4,6 +4,8 @@ import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 
 interface Props {
+  /** Nome della casella, se ce n'è più di una. */
+  box: string
   mail: Mail
   categories: Category[]
   onBack: () => void
@@ -67,6 +69,7 @@ export function MailView(p: Props) {
         <br />
         {mail.folder === 'sent' && <>A: {mail.to} · </>}
         {longDate(mail.date)}
+        {p.box && <> · Casella: {p.box}</>}
         {categories.map((category) => (
           <span key={category.id}>
             {' · '}

@@ -13,6 +13,8 @@ export interface Action {
 interface Props {
   mails: Mail[]
   categories: Category[]
+  /** Nome della casella di una mail; assente se ce n'è una sola. */
+  boxOf?: ((mail: Mail) => string) | undefined
   emptyText: string
   selected: Set<string>
   /** Stesse azioni per una riga o per tutte quelle selezionate. */
@@ -22,7 +24,7 @@ interface Props {
   onOpen: (mail: Mail) => void
 }
 
-export function MailList({ mails, categories, emptyText, selected, actionsFor, onSelect, onStar, onOpen }: Props) {
+export function MailList({ mails, categories, boxOf, emptyText, selected, actionsFor, onSelect, onStar, onOpen }: Props) {
   if (mails.length === 0) return <p className="empty">{emptyText}</p>
   const picked = mails.filter((m) => selected.has(m.id))
   const all = picked.length === mails.length
@@ -48,7 +50,7 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
             </button>
           ))}
       </div>
-      <div className="table">
+      <div className={boxOf ? 'table many' : 'table'}>
       {/* Stessa struttura delle righe, così ogni titolo sta sopra la sua colonna. */}
       <div className="line head" aria-hidden="true">
         <span className="pick" />
@@ -56,6 +58,7 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
         <div className="row">
           <span className="avatar" />
           <span className="who">{mails.every((m) => m.folder === 'sent') ? 'Destinatario' : 'Mittente'}</span>
+          {boxOf && <span className="box">Casella</span>}
           <span className="content">Contenuto</span>
           <span className="docs">
             <span>
@@ -98,6 +101,7 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
                   <Avatar name={mail.from} address={mail.address} safe={mail.folder !== 'spam'} />
                 )}
                 <span className="who">{mail.folder === 'sent' ? `A: ${mail.to}` : mail.from}</span>
+                {boxOf && <span className="box" title={mail.account}>{boxOf(mail)}</span>}
                 <span className="content">
                   {mail.unread && <span className="new">Nuova</span>}
                   {own.map((category) => (

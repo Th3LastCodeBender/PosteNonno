@@ -24,7 +24,7 @@ export async function outgoing(d: Draft): Promise<Outgoing> {
     // Mai spedire in silenzio una mail senza un suo documento.
     else throw new Error(`Non trovo il documento ${name}. Toglilo e allegalo di nuovo.`)
   }
-  return { to: d.to, subject: d.subject.trim(), text: textOf(d), replyId: d.replyId, files }
+  return { from: d.from ?? '', to: d.to, subject: d.subject.trim(), text: textOf(d), replyId: d.replyId, files }
 }
 
 export async function call<T>(request: Promise<Result<T>>): Promise<T> {
