@@ -84,6 +84,12 @@ export function App() {
     document.documentElement.style.fontSize = `${textSize}px`
   }, [textSize])
 
+  // Un vecchio "Mail inviata" non deve restare accanto a una mail nuova.
+  const writing = draft !== null
+  useEffect(() => {
+    if (writing) setToast(null)
+  }, [writing])
+
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), 10_000)

@@ -181,7 +181,7 @@ function serve(sock) {
     assert(sent[1].raw.includes('Modulo.pdf') && sent[1].raw.includes(PDF.toString('base64')) && !sent[1].raw.includes('gioco.exe')); ok('inoltro a due persone con il documento originale')
     await btn('Scrivi').click(); await p.getByLabel('A chi').fill('rifiuta@prova.example'); await p.getByLabel('Messaggio').fill('prova importante')
     await btn('Invia').click(); await p.getByText('l’indirizzo non va bene').waitFor()
-    assert.equal(await p.getByLabel('Messaggio').inputValue(), 'prova importante'); ok('indirizzo rifiutato: il testo resta')
+    assert.equal(await p.getByLabel('Messaggio').inputValue(), 'prova importante'); assert.equal(await p.locator('.toast').count(), 0); ok('indirizzo rifiutato: il testo resta')
     await p.screenshot({ path: path.join(shots, 'gmail-3-rifiutata.png') })
     await p.getByLabel('A chi').fill('cade@prova.example'); await btn('Invia').click(); await p.getByText('Non so se la mail è partita').waitFor(); ok('linea caduta: non dice che è fallita')
     const big = path.join(dir, 'grande.pdf'); fs.writeFileSync(big, Buffer.alloc(19 * 1024 * 1024))
