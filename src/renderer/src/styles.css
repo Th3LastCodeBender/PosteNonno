@@ -75,29 +75,36 @@ main > * { max-width: 62rem; }
 .bulk .pick span { padding-right: 0.75rem; }
 .pick { display: flex; align-items: center; gap: 0.6rem; flex: none; min-height: 2.7rem; margin: 0; padding: 0 0.6rem; cursor: pointer; font-weight: 400; }
 .pick input { display: block; width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
-.line { display: flex; align-items: center; }
-.line .row { flex: 1; min-width: 0; }
+.line { position: relative; display: flex; align-items: center; background: var(--card); }
+.line:hover { background: #f1efe6; }
 .line.picked { background: var(--accent-soft); }
-.quick { display: flex; flex: none; }
-.quick button { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; padding: 0; border: 0; border-radius: 0.6rem; background: none; color: var(--soft); }
-.quick button:hover { background: #e4e1d5; color: var(--ink); }
-.quick button.danger:hover { color: var(--danger); }
-.list { container-type: inline-size; }
-@container (max-width: 34rem) {
-  .line { flex-wrap: wrap; }
-  .line .row { flex-basis: calc(100% - 3rem); }
-  .quick { width: 100%; justify-content: flex-end; }
+.star { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.7rem; padding: 0; border: 0; border-radius: 0.6rem; background: none; color: #8b928d; }
+.star:hover { color: #a87400; }
+.star[aria-pressed='true'], .btn.starred[aria-pressed='true'] .icon { color: #a87400; }
+.star[aria-pressed='true'] .icon, .btn.starred[aria-pressed='true'] .icon { fill: #f0b429; }
+.row {
+  display: flex; align-items: center; gap: 0.8rem; flex: 1; min-width: 0; min-height: 3.4rem;
+  padding: 0.5rem 0.9rem 0.5rem 0.5rem; border: 0; border-radius: 0.5rem; background: none; text-align: left;
 }
-.row { display: grid; gap: 0.15rem; width: 100%; padding: 0.8rem 0.9rem; border: 0; border-radius: 0.5rem; background: none; text-align: left; }
-.row:hover { background: #f1efe6; }
-.row-top { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
 .who, .subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who { font-size: 1.08rem; }
-.subject { color: var(--soft); }
+.who { flex: none; width: 12rem; }
+.subject { flex: 1; min-width: 0; color: var(--soft); }
 .unread .who, .unread .subject { font-weight: 700; color: var(--ink); }
-.row time { margin-left: auto; flex: none; color: var(--soft); font-size: 0.9rem; }
+.row time { flex: none; min-width: 3.5rem; text-align: right; color: var(--soft); font-size: 0.9rem; }
 .new { flex: none; padding: 0 0.5rem; border-radius: 0.4rem; background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 650; }
-.row-tags { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.15rem; }
+/* I pulsanti rapidi compaiono sopra la data: con il mouse sulla riga o arrivandoci con la tastiera. */
+.quick { position: absolute; right: 0.3rem; top: 50%; transform: translateY(-50%); display: flex; padding-left: 0.5rem; background: inherit; opacity: 0; }
+.line:hover .quick, .line:has(:focus-visible) .quick { opacity: 1; }
+.quick button { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; padding: 0; border: 0; border-radius: 0.6rem; background: none; color: var(--soft); }
+.quick button:hover { background: #dedacb; color: var(--ink); }
+.quick button.danger:hover { color: var(--danger); }
+/* Schermi da toccare: non c'è il mouse, quindi sono sempre visibili. */
+@media (hover: none) { .quick { position: static; transform: none; opacity: 1; } }
+.list { container-type: inline-size; }
+@container (max-width: 46rem) { .row .words { display: none; } .who { width: 9rem; } }
+/* Finestra piccola con testo grande: su una riga sola non si leggerebbe niente. */
+@container (max-width: 30rem) { .row { flex-wrap: wrap; gap: 0.1rem 0.6rem; } .who { flex: 1; width: auto; } .subject { order: 1; flex: 1 0 calc(100% - 2.5rem); } .row-tags { order: 2; } .quick { top: 0.2rem; transform: none; padding-left: 0.2rem; } .quick button { width: 2rem; height: 2rem; } }
+.row-tags { display: flex; flex: none; gap: 0.8rem; }
 .tag { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.88rem; color: var(--soft); }
 .empty { padding: 3rem 1rem; text-align: center; color: var(--soft); font-size: 1.1rem; }
 

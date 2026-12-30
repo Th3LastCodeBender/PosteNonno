@@ -10,7 +10,7 @@ import { Modal } from './components/Modal'
 import { Sidebar, TEXT_SIZES } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Draft, type Folder, type Mail, type Place, type Tab } from './types'
+import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Draft, type Flag, type Folder, type Mail, type Place, type Tab } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -83,6 +83,7 @@ export function App() {
   const [filter, setFilter] = useState<string | null>(null)
   // null: tutte le schede insieme.
   const [tab, setTab] = useState<Tab | null>('primary')
+  const [starView, setStarView] = useState(false)
   const [selected, setSelected] = useState(new Set<string>())
   const [counts, setCounts] = useState<Record<Tab, number> | null>(null)
   const [failure, setFailure] = useState('')
@@ -126,7 +127,7 @@ export function App() {
   }
 
   const open = mails.find((m) => m.id === openId) ?? found.find((m) => m.id === openId)
-  const search = query.trim()
+  const search = starView ? 'is:starred' : query.trim()
   const searching = search !== ''
 
   const enter = ({ email, name }: AccountInfo) => {
@@ -205,7 +206,7 @@ export function App() {
       if (!stale) setLoading(false)
     }
     // Nella ricerca aspetta che abbia finito di scrivere.
-    const timer = setTimeout(() => void load(), search ? 600 : 0)
+    const timer = setTimeout(() => void load(), search && !starView ? 600 : 0)
     return () => {
       stale = true
       clearTimeout(timer)
@@ -213,8 +214,11 @@ export function App() {
   }, [account, folder, view, search, tick])
 
   const words = normalize(query).split(/\s+/).filter(Boolean)
-  const visible = (account && searching ? found : mails)
+  // Con stella: anche quelle appena segnate, che la ricerca di Gmail può non dare subito.
+  const source = starView ? [...new Map([...mails, ...found].map((m) => [codeOf(m.id), m])).values()] : account && searching ? found : mails
+  const visible = source
     .filter((m) => {
+      if (starView) return m.starred && m.folder !== 'trash' && m.folder !== 'spam'
       if (searching) {
         if (account) return m.folder !== 'trash' && m.folder !== 'spam'
         if (m.folder === 'spam' || m.folder === 'trash') return false
@@ -229,6 +233,7 @@ export function App() {
 
   const goTo = (f: Folder) => {
     setFolder(f)
+    setStarView(false)
     setOpenId(null)
     setQuery('')
     setFilter(null)
@@ -240,7 +245,7 @@ export function App() {
   const openMail = (mail: Mail) => {
     setOpenId(mail.id)
     if (mail.loaded !== false) {
-      if (mail.unread) void mark([mail], true)
+      if (mail.unread) mark([mail], true)
       return
     }
     patch(mail.id, { unread: false })
@@ -328,26 +333,30 @@ export function App() {
     })
   }
 
-  const mark = async (list: Mail[], read: boolean) => {
+  const setFlag = async (list: Mail[], flag: Flag, on: boolean) => {
     const ids = new Set(list.map((m) => m.id))
-    const set = (unread: boolean) => (all: Mail[]) => all.map((m) => (ids.has(m.id) ? { ...m, unread } : m))
-    setMails(set(!read))
-    setFound(set(!read))
-    setSelected(new Set())
+    const set = (all: Mail[]) => all.map((m) => (ids.has(m.id) ? { ...m, [flag]: on } : m))
+    setMails(set)
+    setFound(set)
     setFailure('')
     if (!account) return
     settle(list)
     try {
       for (const f of new Set(list.map((m) => m.folder)))
-        await call(window.posta.mark(list.filter((m) => m.folder === f).map((m) => m.id), f, read))
-      countUnread()
+        await call(window.posta.mark(list.filter((m) => m.folder === f).map((m) => m.id), f, flag, on))
+      if (flag === 'unread') countUnread()
     } catch (e) {
-      const old = new Map(list.map((m) => [m.id, m.unread]))
-      const back = (all: Mail[]) => all.map((m) => ({ ...m, unread: old.get(m.id) ?? m.unread }))
+      const old = new Map(list.map((m) => [m.id, m[flag]]))
+      const back = (all: Mail[]) => all.map((m) => ({ ...m, [flag]: old.get(m.id) ?? m[flag] }))
       setMails(back)
       setFound(back)
       failed(list, e as Error)
     }
+  }
+
+  const mark = (list: Mail[], read: boolean) => {
+    setSelected(new Set())
+    void setFlag(list, 'unread', !read)
   }
 
   const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
@@ -400,7 +409,7 @@ export function App() {
       actions.push({
         icon: unread ? 'read' : 'unread',
         label: !unread ? 'Segna da leggere' : list.length === 1 ? 'Segna come letta' : 'Segna come lette',
-        run: () => void mark(list, unread)
+        run: () => mark(list, unread)
       })
     if (account ? every('inbox') : every('inbox', 'sent')) actions.push({ icon: 'archive', label: 'Archivia', run: () => archive(list) })
     if (bulk && every('inbox', 'sent', 'archive'))
@@ -409,6 +418,10 @@ export function App() {
         label: every('archive') ? 'Categoria' : 'Archivia in…',
         run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) })
       })
+    if (bulk && every('inbox', 'sent', 'archive')) {
+      const on = list.some((m) => !m.starred)
+      actions.push({ icon: 'star', label: on ? 'Metti la stella' : 'Togli la stella', run: () => void setFlag(list, 'starred', on) })
+    }
     if (every('archive', 'trash', 'spam')) actions.push({ icon: 'inbox', label: 'Rimetti a posto', run: () => restore(list) })
     if (every('inbox', 'sent', 'archive', 'spam')) actions.push({ icon: 'trash', label: 'Elimina', danger: true, run: () => trash(list) })
     return actions
@@ -493,6 +506,7 @@ export function App() {
         body: textOf(d),
         date: new Date().toISOString(),
         unread: false,
+        starred: false,
         attachments: d.attachments
       },
       ...all
@@ -570,9 +584,10 @@ export function App() {
         onArchive={() => archive([open])}
         onUnread={() => {
           setOpenId(null)
-          void mark([open], false)
+          mark([open], false)
         }}
         onPickCategory={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
+        onStar={() => void setFlag([open], 'starred', !open.starred)}
         onTrash={() => trash([open])}
         onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}
@@ -583,7 +598,7 @@ export function App() {
     const files = visible.flatMap((m) => m.attachments.map((file, i) => ({ file, m, key: `${m.id}-${i}` })))
     content = (
       <>
-        <h1>{searching ? 'Risultati della ricerca' : FOLDER_NAMES[folder]}</h1>
+        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : FOLDER_NAMES[folder]}</h1>
         {folder === 'inbox' && !searching && (
           <div className="chips" role="group" aria-label="Schede">
             {(Object.keys(TAB_NAMES) as Tab[]).map((t) => (
@@ -653,8 +668,8 @@ export function App() {
             </div>
           </>
         )}
-        {loading && (searching || visible.length === 0) ? (
-          <p className="empty">{searching ? 'Cerco…' : 'Carico la posta…'}</p>
+        {loading && ((searching && !starView) || visible.length === 0) ? (
+          <p className="empty">{searching && !starView ? 'Cerco…' : 'Carico la posta…'}</p>
         ) : problem && visible.length === 0 ? null : folder === 'archive' && showFiles && !searching ? (
           files.length > 0 ? (
             <ul className="files">
@@ -675,7 +690,9 @@ export function App() {
             mails={visible}
             categories={categories}
             emptyText={
-              searching
+              starView
+                ? 'Nessuna mail con la stella. Per metterla, premi la stella accanto alla mail.'
+                : searching
                 ? 'Non ho trovato niente. Prova con un’altra parola.'
                 : folder === 'inbox' && tab
                   ? `Nessuna mail in ${TAB_NAMES[tab]}.`
@@ -686,6 +703,7 @@ export function App() {
             onSelect={(ids, on) =>
               setSelected((old) => new Set(on ? [...old, ...ids] : [...old].filter((id) => !ids.includes(id))))
             }
+            onStar={(mail) => void setFlag([mail], 'starred', !mail.starred)}
             onOpen={openMail}
           />
         )}
@@ -704,6 +722,12 @@ export function App() {
         textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
+        starred={starView}
+        onStarred={() => {
+          goTo('inbox')
+          setFound([])
+          setStarView(true)
+        }}
         onOpen={goTo}
         onWrite={() => setDraft(EMPTY_DRAFT)}
         onTextSize={setTextSize}
@@ -752,9 +776,12 @@ export function App() {
               aria-label="Cerca"
               placeholder="Cerca una mail o un documento"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setStarView(false)
+                setQuery(e.target.value)
+              }}
             />
-            {searching && (
+            {query !== '' && (
               <button className="btn" onClick={() => setQuery('')}>
                 <Icon name="close" /> Cancella
               </button>

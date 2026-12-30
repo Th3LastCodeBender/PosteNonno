@@ -1,25 +1,28 @@
 import { FOLDER_NAMES, type Folder } from '../types'
 import { Icon } from './Icon'
 
-const MAIN: Folder[] = ['inbox', 'sent', 'archive', 'trash']
+const MAIN: Folder[] = ['sent', 'archive', 'trash']
 export const TEXT_SIZES = [18, 21, 24]
 
 interface Props {
   folder: Folder
   unread: number
+  /** Si stanno guardando le mail con la stella. */
+  starred: boolean
   textSize: number
   locked: boolean
   onOpen: (folder: Folder) => void
+  onStarred: () => void
   onWrite: () => void
   onTextSize: (size: number) => void
 }
 
-export function Sidebar({ folder, unread, textSize, locked, onOpen, onWrite, onTextSize }: Props) {
+export function Sidebar({ folder, unread, starred, textSize, locked, onOpen, onStarred, onWrite, onTextSize }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
       className={f === 'spam' ? 'nav nav-small' : 'nav'}
-      aria-current={folder === f ? 'page' : undefined}
+      aria-current={folder === f && !starred ? 'page' : undefined}
       disabled={locked}
       onClick={() => onOpen(f)}
     >
@@ -35,7 +38,14 @@ export function Sidebar({ folder, unread, textSize, locked, onOpen, onWrite, onT
         <Icon name="write" />
         Scrivi
       </button>
-      <nav>{MAIN.map(item)}</nav>
+      <nav>
+        {item('inbox')}
+        <button className="nav" aria-current={starred ? 'page' : undefined} disabled={locked} onClick={onStarred}>
+          <Icon name="star" />
+          <span>Con stella</span>
+        </button>
+        {MAIN.map(item)}
+      </nav>
       <div className="sidebar-end">
         {item('spam')}
         <div className="text-size" role="group" aria-label="Grandezza del testo">

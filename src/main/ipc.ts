@@ -168,7 +168,9 @@ export function setupIpc(): void {
   handle('move', (moves) =>
     gmail.move(several(moves as Move[]).map((m) => ({ id: gidOf(m.id), from: placeOf(m.from), to: placeOf(m.to) })))
   )
-  handle('mark', (ids, folder, read) => gmail.mark(several(ids as string[]).map(gidOf), folderOf(folder), read === true))
+  handle('mark', (ids, folder, flag, on) =>
+    gmail.mark(several(ids as string[]).map(gidOf), folderOf(folder), flag === 'starred' ? 'starred' : 'unread', on === true)
+  )
   handle('unread', gmail.unread)
   handle('categories', () => categories(gmail.categories()).catch(() => copy.local().categories))
   handle('createCategory', (name) => categories(gmail.createCategory(String(name))))

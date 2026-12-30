@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { convert } from 'html-to-text'
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow'
 import type { Readable } from 'node:stream'
-import type { Attachment, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import type { Attachment, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
 import type { Account } from './account'
 
 // Su Gmail una mail è una sola e ha delle etichette: archiviare vuol dire togliere "Posta in arrivo",
@@ -225,6 +225,7 @@ function toMail(view: Folder | null, m: FetchMessageObject, category?: string): 
     loaded: false,
     date: Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString(),
     unread: folder !== 'sent' && !labels.has('\\Sent') && !m.flags?.has('\\Seen'),
+    starred: m.flags?.has('\\Flagged') ?? false,
     attachments: contents(m.bodyStructure).files
   }
 }
@@ -345,15 +346,17 @@ export function move(moves: Move[]): Promise<void> {
 
 const away = (folder: Folder) => folder === 'trash' || folder === 'spam'
 
-export function mark(gids: string[], folder: Folder, read: boolean): Promise<void> {
+export function mark(gids: string[], folder: Folder, flag: Flag, on: boolean): Promise<void> {
+  // Su Gmail si segna il contrario: "letta" invece di "da leggere".
+  const [name, add] = flag === 'starred' ? ['\\Flagged', on] : ['\\Seen', !on]
   return inOrder(async () =>
     inPath(await pathOf(away(folder) ? folder : 'archive'), false, async (c) => {
       const uids = await findAll(c, gids)
       if (uids.length === 0) throw new Error(GONE)
       const range = uids.join(',')
-      const done = read
-        ? await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
-        : await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
+      const done = add
+        ? await c.messageFlagsAdd(range, [name], { uid: true })
+        : await c.messageFlagsRemove(range, [name], { uid: true })
       if (!done) throw new Error(FAILED)
     })
   )

@@ -31,11 +31,14 @@ export interface Mail {
   loaded?: boolean
   date: string
   unread: boolean
+  starred: boolean
   attachments: Attachment[]
 }
 
 /** Dove sta una mail. */
 export type Place = Pick<Mail, 'folder' | 'categoryIds'>
+
+export type Flag = 'unread' | 'starred'
 
 /** Uno spostamento: codice della mail, da dove, a dove. */
 export interface Move {
@@ -89,7 +92,7 @@ export interface PostaApi {
   saved: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   list: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   move: (moves: Move[]) => Promise<Result<void>>
-  mark: (ids: string[], folder: Folder, read: boolean) => Promise<Result<void>>
+  mark: (ids: string[], folder: Folder, flag: Flag, on: boolean) => Promise<Result<void>>
   /** Quante da leggere in ogni scheda. */
   unread: () => Promise<Result<Record<Tab, number>>>
   categories: () => Promise<Result<string[]>>

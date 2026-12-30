@@ -12,6 +12,7 @@ interface Props {
   onPickCategory: () => void
   onTrash: () => void
   onUnread: () => void
+  onStar: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
   /** Le mail inviate di Gmail sono già archiviate: si può solo scegliere una categoria. */
@@ -31,6 +32,11 @@ export function MailView(p: Props) {
           <Icon name="back" /> Indietro
         </button>
         <span className="spacer" />
+        {!removed && (
+          <button className="btn starred" aria-pressed={mail.starred} onClick={p.onStar}>
+            <Icon name="star" /> {mail.starred ? 'Togli la stella' : 'Metti la stella'}
+          </button>
+        )}
         {!removed && mail.folder !== 'sent' && (
           <button className="btn" onClick={p.onUnread}>
             <Icon name="unread" /> Segna da leggere

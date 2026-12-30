@@ -30,7 +30,8 @@ La password e la copia locale delle mail restano sul computer, cifrate dal siste
 
 ## Lavorare con le mail
 
-Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina). Con le caselle a sinistra si
+Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina),
+che compaiono passandoci sopra con il mouse. La stella è quella di Gmail; "Con stella" le mostra tutte. Con le caselle a sinistra si
 selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute ci sono le schede di
 Gmail: Principale, Promozioni, Social, Aggiornamenti.
 

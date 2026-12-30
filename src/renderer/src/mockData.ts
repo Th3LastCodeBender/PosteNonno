@@ -94,6 +94,7 @@ export const mockMails: Mail[] = seeds.map((seed, i) => ({
   categoryIds: [],
   to: ME,
   unread: false,
+  starred: false,
   attachments: [],
   ...seed
 }))

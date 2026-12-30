@@ -118,7 +118,7 @@ function serve(sock) {
       if (!ids.every((id) => box.includes(id))) return done('NO non trovata')
       for (const m of ids.map((id) => MAILS[id])) if (verb.toUpperCase() === 'STORE') {
         const list = rest2.map(unq)
-        if (/FLAGS/i.test(what)) m.seen = what[0] === '+'
+        if (/FLAGS/i.test(what)) m[list.includes('\\Flagged') ? 'star' : 'seen'] = what[0] === '+'
         else for (const l of list) what[0] === '+' ? m.labels.add(l) : m.labels.delete(l)
       } else {
         const to = unq(what)
@@ -135,6 +135,7 @@ function serve(sock) {
       const uids = inBox(path).filter((id) => gids.length ? gids.includes(MAILS[id].gid)
         : up.includes('CATEGORY:') ? up.includes('CATEGORY:' + (MAILS[id].tab ?? 'nessuna').toUpperCase())
         : up.endsWith('SEARCH UNSEEN') ? !MAILS[id].seen
+        : up.includes('IS:STARRED') ? !!MAILS[id].star
         : up.endsWith('SEARCH ALL') ? true
         : up.includes('IN:SENT -IN:INBOX') ? false
         : up.includes('-IN:INBOX') ? !MAILS[id].labels.has('\\Inbox') && !(up.includes('NOUSERLABELS') && user(id))
@@ -147,7 +148,7 @@ function serve(sock) {
         const n = uid ? id : i + 1
         if (!set.split(',').some((r) => { const [a, b = a] = r.split(':'); return n >= Number(a) && (b === '*' || n <= Number(b)) })) return
         const m = MAILS[id], out = [`UID ${id}`, `X-GM-MSGID ${m.gid}`]
-        if (up.includes('FLAGS')) out.push(`FLAGS (${m.seen ? '\\Seen' : ''})`)
+        if (up.includes('FLAGS')) out.push(`FLAGS (${[m.seen && '\\Seen', m.star && '\\Flagged'].filter(Boolean).join(' ')})`)
         if (up.includes('INTERNALDATE')) out.push(`INTERNALDATE "2${id}-Dec-2026 09:00:00 +0100"`)
         if (up.includes('X-GM-LABELS')) out.push(`X-GM-LABELS (${[...m.labels].map((l) => JSON.stringify(enc(l))).join(' ')})`)
         if (up.includes('ENVELOPE')) out.push(`ENVELOPE ${m.env}`)
@@ -245,6 +246,9 @@ function serve(sock) {
     await p.locator('.nav .count').waitFor({ state: 'detached' })
     await p.getByLabel('Seleziona tutte').check(); await btn('Segna da leggere').click(); await until(() => !MAILS[2].seen && !MAILS[3].seen)
     await p.locator('.nav .count', { hasText: '2' }).waitFor(); await p.getByLabel('Seleziona tutte').check(); await btn('Segna come lette').click(); await until(() => MAILS[2].seen && MAILS[3].seen); ok('lette e da leggere in blocco')
+    await btn('Stella: Perché no').click(); await until(() => MAILS[2].star); MAILS[1].star = true
+    await nav('Con stella'); await rows(2); await p.getByText('Vecchia bolletta').waitFor(); await btn('Stella: Perché no').click(); await until(() => !MAILS[2].star); await rows(1); MAILS[1].star = false
+    await nav('Ricevute'); await rows(2); ok('stella su Gmail, anche per le mail archiviate')
     await p.getByLabel('Seleziona tutte').check(); await p.screenshot({ path: path.join(shots, 'gmail-5-blocco.png') }); await btn('Elimina').click()
     await until(() => MAILS[2].place === 'trash' && MAILS[3].place === 'trash'); assert.equal(MAILS[1].place, 'all'); await btn('Annulla').click()
     await until(() => [2, 3].every((i) => MAILS[i].place === 'all' && MAILS[i].labels.has('\\Inbox'))); await rows(2); ok('eliminate in blocco e annullate')
