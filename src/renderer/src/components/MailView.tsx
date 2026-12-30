@@ -1,5 +1,6 @@
 import { longDate } from '../format'
 import type { Attachment, Category, Mail } from '../types'
+import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 
 interface Props {
@@ -9,13 +10,12 @@ interface Props {
   onReply: () => void
   onForward: () => void
   onArchive: () => void
-  onPickCategory: () => void
   onTrash: () => void
   onUnread: () => void
   onStar: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
-  /** Le mail inviate di Gmail sono già archiviate: si può solo scegliere una categoria. */
+  /** No per le mail già archiviate (le inviate di Gmail lo sono sempre): si sceglie solo l'etichetta. */
   canArchive: boolean
 }
 
@@ -47,14 +47,9 @@ export function MailView(p: Props) {
             <Icon name="inbox" /> Rimetti a posto
           </button>
         )}
-        {p.canArchive && !removed && mail.folder !== 'archive' && (
-          <button className="btn" onClick={p.onArchive}>
-            <Icon name="archive" /> Archivia
-          </button>
-        )}
         {!removed && (
-          <button className="btn" onClick={p.onPickCategory}>
-            <Icon name="folder" /> {mail.folder === 'archive' ? 'Categoria' : 'Archivia in…'}
+          <button className="btn" onClick={p.onArchive}>
+            <Icon name={p.canArchive ? 'archive' : 'folder'} /> {p.canArchive ? 'Archivia' : 'Etichetta'}
           </button>
         )}
         {mail.folder !== 'trash' && (
@@ -65,6 +60,8 @@ export function MailView(p: Props) {
       </div>
 
       <h1>{mail.subject}</h1>
+      <div className="sender">
+      <Avatar name={mail.from} address={mail.address} safe={mail.folder !== 'spam'} />
       <p className="meta">
         <strong>{mail.from}</strong> <span>{mail.address}</span>
         <br />
@@ -77,6 +74,7 @@ export function MailView(p: Props) {
           </span>
         ))}
       </p>
+      </div>
 
       {mail.attachments.length > 0 && (
         <ul className="files" aria-label="Documenti allegati">

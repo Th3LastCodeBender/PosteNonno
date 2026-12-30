@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Mail } from '../renderer/src/types'
+import type { Contact, Mail } from '../renderer/src/types'
 
 // Copia locale: elenchi e testi già letti, cifrati come la password. Serve ad aprire subito e senza internet.
 
@@ -9,12 +9,14 @@ interface Copy {
   lists: Record<string, Mail[]>
   bodies: Record<string, string>
   categories: string[]
+  contacts: Contact[]
+  avatars: Record<string, { image: string; at: number }>
 }
 
 const MAX_BODIES = 300
 const MAX_LENGTH = 200_000
 const file = () => join(app.getPath('userData'), 'copia.bin')
-const empty = (): Copy => ({ lists: {}, bodies: {}, categories: [] })
+const empty = (): Copy => ({ lists: {}, bodies: {}, categories: [], contacts: [], avatars: {} })
 
 let copy: Copy | null = null
 let timer: NodeJS.Timeout | null = null

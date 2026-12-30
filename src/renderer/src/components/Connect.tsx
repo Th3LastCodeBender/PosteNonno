@@ -67,22 +67,37 @@ export function Connect({ onDone, onClose }: { onDone: (account: AccountInfo) =>
   )
 }
 
-export function NameDialog({ name, onDone, onClose }: { name: string; onDone: (name: string) => void; onClose: () => void }) {
+interface SettingsProps {
+  name: string
+  images: boolean
+  onDone: (name: string, images: boolean) => void
+  onClose: () => void
+}
+
+export function Settings({ name, images, onDone, onClose }: SettingsProps) {
+  const [show, setShow] = useState(images)
   const [value, setValue] = useState(name)
   const [error, setError] = useState('')
   return (
-    <Modal title="Il tuo nome" onClose={onClose}>
+    <Modal title="Impostazioni" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           call(window.posta.setName(value))
-            .then(onDone)
+            .then((saved) => onDone(saved, show))
             .catch((e: Error) => setError(e.message))
         }}
       >
         <label>
           Nome e cognome (lo vede chi riceve)
           <input autoFocus maxLength={80} value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          <span>
+            Mostra le immagini dei mittenti
+            <small>Per trovarle, Posta chiede a Gravatar (persone) e DuckDuckGo (aziende).</small>
+          </span>
         </label>
         {error && (
           <p className="error" role="alert">

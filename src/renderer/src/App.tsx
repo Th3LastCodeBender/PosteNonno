@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { call, outgoing, textOf } from './api'
 import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
-import { Connect, NameDialog } from './components/Connect'
+import { Images } from './components/Avatar'
+import { Connect, Settings } from './components/Connect'
 import { Icon } from './components/Icon'
 import { MailList, type Action } from './components/MailList'
 import { FileRow, MailView, type FileAction } from './components/MailView'
@@ -10,7 +11,7 @@ import { Modal } from './components/Modal'
 import { Sidebar, TEXT_SIZES } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Draft, type Flag, type Folder, type Mail, type Place, type Tab } from './types'
+import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Flag, type Folder, type Mail, type Place, type Tab } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -42,7 +43,7 @@ type Dialog =
   | { kind: 'delete'; category: Category }
   | { kind: 'connect' }
   | { kind: 'disconnect' }
-  | { kind: 'my-name' }
+  | { kind: 'settings' }
 
 interface Toast {
   text: string
@@ -54,7 +55,7 @@ const NO_CATEGORY = ''
 const SETTLE = 60_000
 const REFRESH = 2 * 60_000
 
-/** Categorie di Gmail: il colore dipende dal nome, così resta sempre lo stesso. */
+/** Etichette di Gmail: il colore dipende dal nome, così resta sempre lo stesso. */
 const fromGmail = (names: string[]): Category[] =>
   names.map((name) => {
     const sum = [...name].reduce((n, ch) => (n * 31 + ch.codePointAt(0)!) % 9973, 7)
@@ -68,7 +69,9 @@ const codeOf = (id: string) => id.slice(id.indexOf(':') + 1)
 const refreshed = (old: Mail[], fresh: Mail[]) =>
   fresh.map((m) => {
     const known = old.find((o) => o.id === m.id)
-    return known?.loaded ? { ...m, body: known.body, loaded: true } : m
+    // La scheda la sanno solo le Ricevute, non le etichette.
+    const tab = m.tab ?? known?.tab
+    return { ...m, ...(tab && { tab }), ...(known?.loaded && { body: known.body, loaded: true }) }
   })
 
 export function App() {
@@ -93,6 +96,8 @@ export function App() {
   // Posta vera: undefined finché non si sa se c'è una casella collegata, null con le mail finte.
   const [account, setAccount] = useState<string | null | undefined>(undefined)
   const categories = account ? gmailCategories : demoCategories
+  const [images, setImages] = useStored('immagini', true, (v) => typeof v === 'boolean')
+  const [contacts, setContacts] = useState<Contact[]>([])
   const [myName, setMyName] = useState('')
   const [found, setFound] = useState<Mail[]>([])
   const [loading, setLoading] = useState(false)
@@ -111,7 +116,13 @@ export function App() {
   // Un vecchio "Mail inviata" non deve restare accanto a una mail nuova.
   const writing = draft !== null
   useEffect(() => {
-    if (writing) setToast(null)
+    if (!writing) return
+    setToast(null)
+    if (account) call(window.posta.contacts()).then(setContacts).catch(() => undefined)
+    else {
+      const known = mails.filter((m) => m.folder !== 'spam' && m.address !== MY_ADDRESS)
+      setContacts([...new Map(known.map((m) => [m.address, { name: m.from, address: m.address, score: 1 }])).values()])
+    }
   }, [writing])
 
   useEffect(() => {
@@ -169,7 +180,8 @@ export function App() {
   useEffect(() => setSelected(new Set()), [folder, view, search])
 
   const inView = (m: Mail) =>
-    m.folder === folder &&
+    // Un'etichetta mostra anche le mail ancora in Ricevute.
+    (m.folder === folder || (folder === 'archive' && !!filter && m.folder === 'inbox')) &&
     (folder !== 'inbox' || tab === null || (m.tab ?? 'primary') === tab) &&
     (folder !== 'archive' ||
       filter === null ||
@@ -361,6 +373,7 @@ export function App() {
 
   const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
   const mine = (mail: Mail) => mail.address === (account ?? MY_ADDRESS)
+  const canArchive = (mail: Mail) => mail.folder === 'inbox' || (!account && mail.folder === 'sent')
   const say = (list: unknown[], one: string, many: string) => (list.length === 1 ? one : `${list.length} mail ${many}`)
 
   const archive = (list: Mail[]) =>
@@ -372,14 +385,14 @@ export function App() {
       say(list, 'Spostata nel cestino', 'spostate nel cestino')
     )
 
-  /** category null: "Senza categoria". */
+  /** category null: "Senza etichetta". */
   const archiveIn = (mailIds: string[], category: Category | null) => {
     const list = mailIds.map(mailOf).filter((m) => m !== undefined)
     setDialog(null)
     const place = (mail: Mail): Place => ({
-      // Su Gmail una mail inviata resta sempre in Inviate, anche con una categoria.
+      // Su Gmail una mail inviata resta sempre in Inviate, anche con un'etichetta.
       folder: account && mail.folder === 'sent' ? 'sent' : 'archive',
-      // Dall'archivio si cambia categoria; altrove si aggiunge a quelle che ha già.
+      // Dall'archivio si cambia etichetta; altrove si aggiunge a quelle che ha già.
       categoryIds: !category ? [] : mail.folder === 'archive' ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
     })
     const where = category ? ` in ${category.name}` : ''
@@ -391,7 +404,7 @@ export function App() {
     const before = mail.folder === 'trash' ? trashedFrom.find(([id]) => id === code)?.[1] : undefined
     const known = before?.folder ?? (mail.folder === 'archive' ? origin.current.get(code) : undefined)
     const folder = known ?? (mine(mail) ? 'sent' : 'inbox')
-    // Una categoria può essere stata eliminata nel frattempo.
+    // Un'etichetta può essere stata eliminata nel frattempo.
     const ids = (before ?? mail).categoryIds.filter((id) => categories.some((c) => c.id === id))
     return { folder, categoryIds: folder === 'sent' && mail.folder === 'archive' ? [] : ids }
   }
@@ -411,11 +424,11 @@ export function App() {
         label: !unread ? 'Segna da leggere' : list.length === 1 ? 'Segna come letta' : 'Segna come lette',
         run: () => mark(list, unread)
       })
-    if (account ? every('inbox') : every('inbox', 'sent')) actions.push({ icon: 'archive', label: 'Archivia', run: () => archive(list) })
-    if (bulk && every('inbox', 'sent', 'archive'))
+    const free = list.every(canArchive)
+    if (free || (bulk && every('inbox', 'sent', 'archive')))
       actions.push({
-        icon: 'folder',
-        label: every('archive') ? 'Categoria' : 'Archivia in…',
+        icon: free ? 'archive' : 'folder',
+        label: free ? 'Archivia' : 'Etichetta',
         run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) })
       })
     if (bulk && every('inbox', 'sent', 'archive')) {
@@ -450,6 +463,7 @@ export function App() {
           renameIn(category.id, name)
           setFilter((f) => (f === category.id ? name : f))
         } else if (mailIds) archiveIn(mailIds, list.find((c) => c.id === name) ?? null)
+        else setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Archivia.` })
       } catch (e) {
         setFailure((e as Error).message)
       }
@@ -464,7 +478,10 @@ export function App() {
     const created: Category = { id: crypto.randomUUID(), name, color }
     setDemoCategories((all) => [...all, created])
     if (mailIds) archiveIn(mailIds, created)
-    else setDialog(null)
+    else {
+      setDialog(null)
+      setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Archivia.` })
+    }
   }
 
   const deleteCategory = async (category: Category) => {
@@ -557,7 +574,7 @@ export function App() {
 
   let content
   if (draft) {
-    content = <Compose initial={draft} onClose={() => setDraft(null)} onSend={send} />
+    content = <Compose initial={draft} contacts={contacts} onClose={() => setDraft(null)} onSend={send} />
   } else if (open) {
     content = (
       <MailView
@@ -581,24 +598,23 @@ export function App() {
             attachments: open.attachments.map((a) => ({ ...a, mailId: open.id }))
           })
         }
-        onArchive={() => archive([open])}
+        onArchive={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
         onUnread={() => {
           setOpenId(null)
           mark([open], false)
         }}
-        onPickCategory={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
         onStar={() => void setFlag([open], 'starred', !open.starred)}
         onTrash={() => trash([open])}
         onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}
-        canArchive={!account || open.folder !== 'sent'}
+        canArchive={canArchive(open)}
       />
     )
   } else {
     const files = visible.flatMap((m) => m.attachments.map((file, i) => ({ file, m, key: `${m.id}-${i}` })))
     content = (
       <>
-        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : FOLDER_NAMES[folder]}</h1>
+        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : (activeCategory?.name ?? FOLDER_NAMES[folder])}</h1>
         {folder === 'inbox' && !searching && (
           <div className="chips" role="group" aria-label="Schede">
             {(Object.keys(TAB_NAMES) as Tab[]).map((t) => (
@@ -620,27 +636,19 @@ export function App() {
         )}
         {folder === 'archive' && !searching && (
           <>
-            <div className="chips" role="group" aria-label="Categorie">
+            <div className="chips" role="group" aria-label="Etichette">
               <button className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>
                 Tutto
               </button>
-              {categories.map((c) => (
-                <button key={c.id} className="chip" aria-pressed={filter === c.id} onClick={() => setFilter(c.id)}>
-                  <i className="dot" style={{ background: c.color }} /> {c.name}
-                </button>
-              ))}
               {categories.length > 0 && (
                 <button
                   className="chip"
                   aria-pressed={filter === NO_CATEGORY}
                   onClick={() => setFilter(NO_CATEGORY)}
                 >
-                  Senza categoria
+                  Senza etichetta
                 </button>
               )}
-              <button className="chip add" onClick={() => setDialog({ kind: 'name', category: null })}>
-                <Icon name="plus" /> Nuova categoria
-              </button>
             </div>
             <div className="toolbar">
               <div className="switch" role="group" aria-label="Cosa mostrare">
@@ -661,7 +669,7 @@ export function App() {
                     className="btn danger"
                     onClick={() => setDialog({ kind: 'delete', category: activeCategory })}
                   >
-                    <Icon name="trash" /> Elimina categoria
+                    <Icon name="trash" /> Elimina etichetta
                   </button>
                 </>
               )}
@@ -715,6 +723,7 @@ export function App() {
   }
 
   return (
+    <Images.Provider value={!!account && images}>
     <div className="app">
       <Sidebar
         folder={folder}
@@ -723,6 +732,13 @@ export function App() {
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
         starred={starView}
+        labels={categories}
+        label={folder === 'archive' && !starView && filter ? filter : null}
+        onLabel={(id) => {
+          goTo('archive')
+          setFilter(id)
+        }}
+        onNewLabel={() => setDialog({ kind: 'name', category: null })}
         onStarred={() => {
           goTo('inbox')
           setFound([])
@@ -741,8 +757,8 @@ export function App() {
             <button className="btn" disabled={loading} onClick={() => setTick((n) => n + 1)}>
               {loading ? 'Aggiorno…' : 'Aggiorna'}
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: 'my-name' })}>
-              Il tuo nome
+            <button className="btn" onClick={() => setDialog({ kind: 'settings' })}>
+              Impostazioni
             </button>
             <button className="btn" disabled={draft !== null} onClick={() => setDialog({ kind: 'disconnect' })}>
               Scollega
@@ -799,11 +815,13 @@ export function App() {
       )}
 
       {dialog?.kind === 'connect' && <Connect onDone={enter} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'my-name' && (
-        <NameDialog
+      {dialog?.kind === 'settings' && (
+        <Settings
           name={myName}
-          onDone={(name) => {
+          images={images}
+          onDone={(name, show) => {
             setMyName(name)
+            setImages(show)
             setDialog(null)
           }}
           onClose={() => setDialog(null)}
@@ -826,6 +844,12 @@ export function App() {
         <PickCategory
           categories={categories}
           current={dialog.mailIds.length === 1 ? (mailOf(dialog.mailIds[0]!)?.categoryIds ?? []) : null}
+          onArchive={dialog.mailIds.map(mailOf).every((m) => m && canArchive(m)) ? () => {
+            const list = dialog.mailIds.map(mailOf).filter((m) => m !== undefined)
+            setDialog(null)
+            archive(list)
+          } : undefined}
+          onClear={dialog.mailIds.every((id) => mailOf(id)?.folder === 'archive') ? () => archiveIn(dialog.mailIds, null) : undefined}
           onPick={(id) => archiveIn(dialog.mailIds, categories.find((c) => c.id === id) ?? null)}
           onNew={() => setDialog({ kind: 'name', category: null, mailIds: dialog.mailIds })}
           onClose={() => setDialog(null)}
@@ -840,21 +864,22 @@ export function App() {
         />
       )}
       {dialog?.kind === 'delete' && (
-        <Modal title={`Eliminare la categoria ${dialog.category.name}?`} onClose={() => setDialog(null)}>
+        <Modal title={`Eliminare l’etichetta ${dialog.category.name}?`} onClose={() => setDialog(null)}>
           <p>
-            Le mail non si perdono: restano in Archivio, senza categoria.
-            {account && ' La categoria sparisce anche da Gmail.'}
+            Le mail non si perdono: restano in Archivio, senza etichetta.
+            {account && ' L’etichetta sparisce anche da Gmail.'}
           </p>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setDialog(null)}>
               No, tienila
             </button>
             <button className="btn danger" onClick={() => void deleteCategory(dialog.category)}>
-              Elimina categoria
+              Elimina etichetta
             </button>
           </div>
         </Modal>
       )}
     </div>
+    </Images.Provider>
   )
 }

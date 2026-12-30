@@ -35,6 +35,12 @@ che compaiono passandoci sopra con il mouse. La stella è quella di Gmail; "Con 
 selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute ci sono le schede di
 Gmail: Principale, Promozioni, Social, Aggiornamenti.
 
+Le etichette di Gmail sono nel menu a sinistra; "Archivia" chiede se mettere la mail in archivio o in
+un'etichetta. Scrivendo il destinatario, l'app propone gli indirizzi delle ultime mille mail.
+
+Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indirizzo) e da DuckDuckGo
+(che riceve il dominio). Si spengono da Impostazioni.
+
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer

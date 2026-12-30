@@ -8,26 +8,38 @@ interface PickProps {
   categories: Category[]
   /** null: più mail insieme. */
   current: string[] | null
-  onPick: (id: string | null) => void
+  /** Assente se le mail sono già archiviate. */
+  onArchive?: (() => void) | undefined
+  /** Presente se si possono togliere le etichette. */
+  onClear?: (() => void) | undefined
+  onPick: (id: string) => void
   onNew: () => void
   onClose: () => void
 }
 
-export function PickCategory({ categories, current, onPick, onNew, onClose }: PickProps) {
+export function PickCategory({ categories, current, onArchive, onClear, onPick, onNew, onClose }: PickProps) {
   return (
-    <Modal title="In quale categoria?" onClose={onClose}>
+    <Modal title={onArchive ? 'Archivia' : 'Etichetta'} onClose={onClose}>
       <div className="choices">
+        {onArchive && (
+          <button className="btn" onClick={onArchive}>
+            <Icon name="archive" /> Aggiungi ad archivio
+          </button>
+        )}
+        <h3>{onArchive ? 'Oppure aggiungi a etichetta' : 'Aggiungi a etichetta'}</h3>
         {categories.map((c) => (
           <button key={c.id} className="btn" aria-pressed={current?.includes(c.id) ?? false} onClick={() => onPick(c.id)}>
             <i className="dot" style={{ background: c.color }} /> {c.name}
           </button>
         ))}
-        <button className="btn" aria-pressed={current?.length === 0} onClick={() => onPick(null)}>
-          Senza categoria
-        </button>
         <button className="btn" onClick={onNew}>
-          <Icon name="plus" /> Nuova categoria
+          <Icon name="plus" /> Nuova etichetta
         </button>
+        {onClear && (
+          <button className="btn" aria-pressed={current?.length === 0} onClick={onClear}>
+            Senza etichetta
+          </button>
+        )}
       </div>
       <div className="modal-buttons">
         <button className="btn" onClick={onClose}>
@@ -51,7 +63,7 @@ export function NameCategory({ category, categories, onSave, onClose }: NameProp
   const taken = categories.some((c) => c.id !== category?.id && normalize(c.name) === normalize(clean))
 
   return (
-    <Modal title={category ? 'Cambia nome' : 'Nuova categoria'} onClose={onClose}>
+    <Modal title={category ? 'Cambia nome' : 'Nuova etichetta'} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -64,7 +76,7 @@ export function NameCategory({ category, categories, onSave, onClose }: NameProp
         </label>
         {taken && (
           <p className="error" role="alert">
-            C’è già una categoria con questo nome.
+            C’è già un’etichetta con questo nome.
           </p>
         )}
         <div className="modal-buttons">

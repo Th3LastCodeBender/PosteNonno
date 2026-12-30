@@ -4,8 +4,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Folder, type Move, type Outgoing, type Place } from '../renderer/src/types'
+import { FOLDER_NAMES, type Contact, type Folder, type Move, type Outgoing, type Place } from '../renderer/src/types'
 import { forgetAccount, loadAccount, saveAccount } from './account'
+import { avatar } from './avatars'
 import * as copy from './copy'
 import * as gmail from './gmail'
 import { scan, scanners, stopScan } from './scanner'
@@ -41,7 +42,7 @@ function gidOf(value: unknown): string {
 
 function placeOf(value: unknown): Place {
   const { folder, categoryIds } = value as Place
-  if (!Array.isArray(categoryIds)) throw new Error('Categoria sconosciuta.')
+  if (!Array.isArray(categoryIds)) throw new Error('Etichetta sconosciuta.')
   return { folder: folderOf(folder), categoryIds: categoryIds.map(String) }
 }
 
@@ -107,6 +108,26 @@ async function fileContent(file: Outgoing['files'][number]): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
+let reading: Promise<Contact[]> | null = null
+
+/** Subito quelli già noti; una volta per avvio si rileggono da Gmail. */
+async function contacts(): Promise<Contact[]> {
+  const email = loadAccount()?.email
+  reading ??= gmail
+    .contacts()
+    .then((list) => {
+      // Nel frattempo la casella può essere stata scollegata.
+      if (loadAccount()?.email === email) copy.keep((c) => (c.contacts = list))
+      return list
+    })
+    .catch(() => {
+      reading = null
+      return copy.local().contacts
+    })
+  const saved = copy.local().contacts
+  return saved.length > 0 ? saved : reading
+}
+
 async function sendMail(mail: Outgoing): Promise<void> {
   const account = loadAccount()
   if (!account) throw new Error('Nessuna casella collegata.')
@@ -122,6 +143,13 @@ async function sendMail(mail: Outgoing): Promise<void> {
   // Se la mail originale non c'è più, la risposta parte lo stesso.
   const thread = mail.replyId ? await gmail.thread(gidOf(mail.replyId)).catch(() => null) : null
   await send(account, { to, subject: String(mail.subject), text: String(mail.text), files, thread })
+  copy.keep((c) => {
+    for (const address of to.map((a) => a.toLowerCase())) {
+      const known = c.contacts.find((x) => x.address === address)
+      if (known) known.score += 5
+      else c.contacts.push({ name: '', address, score: 5 })
+    }
+  })
 }
 
 export function setupIpc(): void {
@@ -150,6 +178,7 @@ export function setupIpc(): void {
     const login = { email: String(email).trim(), password: String(password).replace(/\s/g, ''), name: nameOf(name) }
     await gmail.check(login)
     copy.forget()
+    reading = null
     saveAccount(login)
     gmail.use(login)
     return { email: login.email, name: login.name }
@@ -157,6 +186,7 @@ export function setupIpc(): void {
   handle('disconnect', () => {
     forgetAccount()
     copy.forget()
+    reading = null
     gmail.use(null)
   })
   handle('saved', (folder, category) => copy.local().lists[`${folderOf(folder)}|${String(category)}`] ?? [])
@@ -182,6 +212,8 @@ export function setupIpc(): void {
   handle('scanners', scanners)
   handle('scan', (id) => scan(String(id)))
   handle('stopScan', stopScan)
+  handle('contacts', contacts)
+  handle('avatar', (address) => avatar(String(address)))
   handle('google', () => shell.openExternal('https://myaccount.google.com/apppasswords'))
 
   handle('openFile', async (id, part, fileName) => {

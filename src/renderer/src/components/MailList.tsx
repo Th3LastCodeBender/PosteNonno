@@ -1,5 +1,6 @@
 import { shortDate } from '../format'
 import type { Category, Mail } from '../types'
+import { Avatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
 
 export interface Action {
@@ -47,6 +48,23 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
             </button>
           ))}
       </div>
+      <div className="table">
+      {/* Stessa struttura delle righe, così ogni titolo sta sopra la sua colonna. */}
+      <div className="line head" aria-hidden="true">
+        <span className="pick" />
+        <span className="star" />
+        <div className="row">
+          <span className="avatar" />
+          <span className="who">{mails.every((m) => m.folder === 'sent') ? 'Destinatario' : 'Mittente'}</span>
+          <span className="content">Contenuto</span>
+          <span className="docs">
+            <span>
+              <span className="words">Documenti </span>allegati
+            </span>
+          </span>
+          <time>Data</time>
+        </div>
+      </div>
       <ul className="list">
         {mails.map((mail) => {
           const own = categories.filter((c) => mail.categoryIds.includes(c.id))
@@ -60,7 +78,9 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
                   onChange={(e) => onSelect([mail.id], e.target.checked)}
                 />
               </label>
-              {mail.folder !== 'trash' && mail.folder !== 'spam' && (
+              {mail.folder === 'trash' || mail.folder === 'spam' ? (
+                <span className="star" />
+              ) : (
                 <button
                   className="star"
                   aria-pressed={mail.starred}
@@ -72,25 +92,33 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
                 </button>
               )}
               <button className={mail.unread ? 'row unread' : 'row'} onClick={() => onOpen(mail)}>
-                <span className="who">{mail.folder === 'sent' ? `A: ${mail.to}` : mail.from}</span>
-                {mail.unread && <span className="new">Nuova</span>}
-                <span className="subject">{mail.subject}</span>
-                {(mail.attachments.length > 0 || own.length > 0) && (
-                  <span className="row-tags">
-                    {mail.attachments.length > 0 && (
-                      <span className="tag">
-                        <Icon name="clip" />
-                        <span className="words">{mail.attachments.length === 1 ? '1 documento' : `${mail.attachments.length} documenti`}</span>
-                      </span>
-                    )}
-                    {own.map((category) => (
-                      <span className="tag" key={category.id}>
-                        <i className="dot" style={{ background: category.color }} />
-                        {category.name}
-                      </span>
-                    ))}
-                  </span>
+                {mail.folder === 'sent' ? (
+                  <Avatar name={mail.to} address={mail.to.split(',')[0]!.trim()} />
+                ) : (
+                  <Avatar name={mail.from} address={mail.address} safe={mail.folder !== 'spam'} />
                 )}
+                <span className="who">{mail.folder === 'sent' ? `A: ${mail.to}` : mail.from}</span>
+                <span className="content">
+                  {mail.unread && <span className="new">Nuova</span>}
+                  {own.map((category) => (
+                    <span className="tag" key={category.id} title={category.name}>
+                      <i className="dot" style={{ background: category.color }} />
+                      <span>{category.name}</span>
+                    </span>
+                  ))}
+                  <span className="subject">{mail.subject}</span>
+                </span>
+                <span className="docs">
+                  {mail.attachments.length > 0 && (
+                    <>
+                      <Icon name="clip" />
+                      <span>
+                        {mail.attachments.length}
+                        <span className="words"> {mail.attachments.length === 1 ? 'documento' : 'documenti'}</span>
+                      </span>
+                    </>
+                  )}
+                </span>
                 <time dateTime={mail.date}>{shortDate(mail.date)}</time>
               </button>
               <span className="quick">
@@ -110,6 +138,7 @@ export function MailList({ mails, categories, emptyText, selected, actionsFor, o
           )
         })}
       </ul>
+      </div>
     </>
   )
 }

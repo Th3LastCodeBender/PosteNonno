@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileSize } from '../format'
-import type { Draft } from '../types'
+import type { Contact, Draft } from '../types'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
+import { Recipients } from './Recipients'
 import { Scan } from './Scan'
 
 interface Props {
   initial: Draft
+  contacts: Contact[]
   onClose: () => void
   onSend: (draft: Draft) => Promise<void>
 }
 
-export function Compose({ initial, onClose, onSend }: Props) {
+export function Compose({ initial, contacts, onClose, onSend }: Props) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
@@ -67,18 +69,16 @@ export function Compose({ initial, onClose, onSend }: Props) {
           <Icon name="back" /> Indietro
         </button>
       </div>
-      <label>
-        A chi
-        <input
-          autoFocus={!initial.to}
-          value={draft.to}
-          aria-invalid={error !== ''}
-          onChange={(e) => {
-            set({ to: e.target.value })
-            setError('')
-          }}
-        />
-      </label>
+      <Recipients
+        value={draft.to}
+        contacts={contacts}
+        invalid={error !== ''}
+        autoFocus={!initial.to}
+        onChange={(to) => {
+          set({ to })
+          setError('')
+        }}
+      />
       {error && (
         <p className="error" role="alert">
           {error}

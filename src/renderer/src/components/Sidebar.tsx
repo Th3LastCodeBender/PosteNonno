@@ -1,4 +1,4 @@
-import { FOLDER_NAMES, type Folder } from '../types'
+import { FOLDER_NAMES, type Category, type Folder } from '../types'
 import { Icon } from './Icon'
 
 const MAIN: Folder[] = ['sent', 'archive', 'trash']
@@ -12,17 +12,22 @@ interface Props {
   textSize: number
   locked: boolean
   onOpen: (folder: Folder) => void
+  labels: Category[]
+  /** Etichetta aperta. */
+  label: string | null
+  onLabel: (id: string) => void
+  onNewLabel: () => void
   onStarred: () => void
   onWrite: () => void
   onTextSize: (size: number) => void
 }
 
-export function Sidebar({ folder, unread, starred, textSize, locked, onOpen, onStarred, onWrite, onTextSize }: Props) {
+export function Sidebar({ folder, unread, starred, textSize, locked, labels, label, onLabel, onNewLabel, onOpen, onStarred, onWrite, onTextSize }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
       className={f === 'spam' ? 'nav nav-small' : 'nav'}
-      aria-current={folder === f && !starred ? 'page' : undefined}
+      aria-current={folder === f && !starred && !label ? 'page' : undefined}
       disabled={locked}
       onClick={() => onOpen(f)}
     >
@@ -45,6 +50,26 @@ export function Sidebar({ folder, unread, starred, textSize, locked, onOpen, onS
           <span>Con stella</span>
         </button>
         {MAIN.map(item)}
+      </nav>
+      <nav className="labels" aria-label="Etichette">
+        <h2>Etichette</h2>
+        {labels.map((l) => (
+          <button
+            key={l.id}
+            className="nav nav-small"
+            title={l.name}
+            aria-current={label === l.id ? 'page' : undefined}
+            disabled={locked}
+            onClick={() => onLabel(l.id)}
+          >
+            <i className="dot" style={{ background: l.color }} />
+            <span>{l.name}</span>
+          </button>
+        ))}
+        <button className="nav nav-small" disabled={locked} onClick={onNewLabel}>
+          <Icon name="plus" />
+          <span>Nuova etichetta</span>
+        </button>
       </nav>
       <div className="sidebar-end">
         {item('spam')}

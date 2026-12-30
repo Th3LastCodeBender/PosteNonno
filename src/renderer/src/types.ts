@@ -76,6 +76,13 @@ export interface Outgoing {
   files: ({ name: string; data: ArrayBuffer } | { name: string; mailId: string; part: string })[]
 }
 
+/** Indirizzo già usato, da proporre mentre si scrive. */
+export interface Contact {
+  name: string
+  address: string
+  score: number
+}
+
 export interface Scanner {
   id: string
   name: string
@@ -88,7 +95,7 @@ export interface PostaApi {
   connect: (email: string, password: string, name: string) => Promise<Result<AccountInfo>>
   setName: (name: string) => Promise<Result<string>>
   disconnect: () => Promise<Result<void>>
-  /** view: in Archivio null tutto, '' senza categoria, o una categoria; in Ricevute la scheda o null. */
+  /** view: in Archivio null tutto, '' senza etichetta, o un'etichetta; in Ricevute la scheda o null. */
   saved: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   list: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   move: (moves: Move[]) => Promise<Result<void>>
@@ -106,6 +113,9 @@ export interface PostaApi {
   /** Una pagina in JPEG. */
   scan: (id: string) => Promise<Result<Uint8Array>>
   stopScan: () => Promise<Result<void>>
+  contacts: () => Promise<Result<Contact[]>>
+  /** Immagine del mittente, vuota se non c'è. */
+  avatar: (address: string) => Promise<Result<string>>
   google: () => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>

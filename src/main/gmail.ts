@@ -2,11 +2,11 @@ import { app } from 'electron'
 import { convert } from 'html-to-text'
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow'
 import type { Readable } from 'node:stream'
-import type { Attachment, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import type { Attachment, Contact, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
 import type { Account } from './account'
 
 // Su Gmail una mail è una sola e ha delle etichette: archiviare vuol dire togliere "Posta in arrivo",
-// una categoria è un'etichetta. Ogni modifica tocca solo le mail scelte, trovate col loro codice Gmail,
+// le etichette sono le stesse che si vedono nell'app. Ogni modifica tocca solo le mail scelte, trovate col loro codice Gmail,
 // e niente viene mai cancellato per sempre: "Elimina" sposta nel cestino.
 
 const LIMIT = 100
@@ -57,7 +57,7 @@ async function readFolders(c: ImapFlow): Promise<void> {
   const found = new Map<Folder, string>([['inbox', 'INBOX']])
   const names = new Set<string>()
   for (const box of await c.list()) {
-    // La libreria indovina anche dal nome: una categoria "Archivio" non è una cartella di Gmail.
+    // La libreria indovina anche dal nome: un'etichetta "Archivio" non è una cartella di Gmail.
     if (box.specialUse && box.specialUseSource === 'extension') {
       for (const [folder, use] of Object.entries(SPECIAL)) if (box.specialUse === use) found.set(folder as Folder, box.path)
     } else if (box.path !== 'INBOX' && !/^\[(Gmail|Google Mail)\]/i.test(box.path) && !box.flags.has('\\Noselect')) names.add(box.path)
@@ -280,20 +280,21 @@ export async function unread(): Promise<Record<Tab, number>> {
   return count
 }
 
-/** In archivio view è null (tutto), '' (senza categoria) o il nome dell'etichetta; in Ricevute la scheda. */
+/** In archivio view è null (tutto), '' (senza etichetta) o il nome dell'etichetta; in Ricevute la scheda. */
 export async function list(folder: Folder, category: string | null): Promise<Mail[]> {
   if (folder === 'inbox') return inbox(category)
   if (folder === 'archive' && category) {
     await connected()
-    if (!categoryPaths.has(category)) throw new Error('Questa categoria non c’è più.')
+    if (!categoryPaths.has(category)) throw new Error('Questa etichetta non c’è più.')
     const found = await inPath(category, true, latest)
-    return found.filter((m) => !m.labels?.has('\\Inbox')).map((m) => toMail('archive', m, category))
+    // Come in Gmail, anche quelle ancora in Ricevute.
+    return found.map((m) => toMail(null, m, category))
   }
   return inPath(await pathOf(folder), true, async (c) => {
     if (folder !== 'archive') return (await latest(c)).map((m) => toMail(folder, m))
     const plain = '-in:inbox -in:sent -in:drafts'
     if (category === '') return matching(c, folder, `${plain} has:nouserlabels`)
-    // Anche le mail inviate, se messe in una categoria.
+    // Anche le mail inviate, se messe in un'etichetta.
     return matching(c, folder, plain, 'in:sent -in:inbox has:userlabels')
   })
 }
@@ -408,6 +409,34 @@ async function label(gids: string[], to: Place, remove: string[], attempts: numb
   for (const gid of gids) where.set(gid, 'archive')
 }
 
+const ROBOT = /no-?_?reply|do-?not-?reply|non-?rispondere|mailer-daemon|notification|bounce/i
+
+/** Indirizzi delle ultime mille mail inviate e ricevute; chi riceve le nostre mail conta di più. */
+export async function contacts(): Promise<Contact[]> {
+  const found = new Map<string, Contact>()
+  const add = (people: { name?: string | undefined; address?: string | undefined }[] | undefined, score: number) => {
+    for (const { name = '', address = '' } of people ?? []) {
+      const key = address.toLowerCase()
+      if (!key.includes('@') || key === account?.email.toLowerCase()) continue
+      const old = found.get(key)
+      const clean = name.replace(/^['"]+|['"]+$/g, '').trim()
+      const best = clean && clean.toLowerCase() !== key ? clean : (old?.name ?? '')
+      found.set(key, { name: best, address: key, score: (old?.score ?? 0) + score })
+    }
+  }
+  const envelopes = async (folder: Folder) =>
+    inPath(await pathOf(folder), true, async (c) => {
+      const total = c.mailbox ? c.mailbox.exists : 0
+      return total === 0 ? [] : c.fetchAll(`${Math.max(1, total - 999)}:*`, { uid: true, envelope: true })
+    })
+  for (const m of await envelopes('archive')) if (!ROBOT.test(m.envelope?.from?.[0]?.address ?? '')) add(m.envelope?.from, 1)
+  for (const m of await envelopes('sent')) {
+    add(m.envelope?.to, 5)
+    add(m.envelope?.cc, 5)
+  }
+  return [...found.values()].sort((a, b) => b.score - a.score).slice(0, 2000)
+}
+
 export async function categories(): Promise<string[]> {
   await readFolders(await connected())
   return [...categoryPaths].sort((a, b) => a.localeCompare(b, 'it'))
@@ -439,7 +468,7 @@ export function createCategory(name: string): Promise<string[]> {
 export function renameCategory(id: string, name: string): Promise<string[]> {
   checkName(name, parentOf(id))
   return editCategories((c) => {
-    if (!categoryPaths.has(id)) throw new Error('Questa categoria non c’è più.')
+    if (!categoryPaths.has(id)) throw new Error('Questa etichetta non c’è più.')
     return c.mailboxRename(id, name)
   })
 }
@@ -447,7 +476,7 @@ export function renameCategory(id: string, name: string): Promise<string[]> {
 /** Toglie solo l'etichetta: le mail restano in "Tutti i messaggi". */
 export function deleteCategory(id: string): Promise<string[]> {
   return editCategories((c) => {
-    if (!categoryPaths.has(id)) throw new Error('Questa categoria non c’è più.')
+    if (!categoryPaths.has(id)) throw new Error('Questa etichetta non c’è più.')
     return c.mailboxDelete(id)
   })
 }
