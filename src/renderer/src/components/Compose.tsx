@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from 'react'
+import { fileSize } from '../format'
+import type { Draft } from '../types'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
+
+interface Props {
+  initial: Draft
+  onClose: () => void
+  onSend: (draft: Draft) => void
+}
+
+export function Compose({ initial, onClose, onSend }: Props) {
+  const [draft, setDraft] = useState(initial)
+  const [error, setError] = useState('')
+  const [ask, setAsk] = useState<'discard' | 'no-file' | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
+
+  const changed = JSON.stringify(draft) !== JSON.stringify(initial)
+  // Chiudendo la finestra, il processo principale chiede conferma (will-prevent-unload).
+  useEffect(() => {
+    if (!changed) return
+    const guard = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [changed])
+
+  const close = () => (changed ? setAsk('discard') : onClose())
+
+  const send = () => {
+    if (!/^\S+@\S+\.\S+$/.test(draft.to.trim())) {
+      setError('Controlla l’indirizzo: deve essere come nome@esempio.it')
+      return
+    }
+    if (/allegat|allego/i.test(draft.body) && draft.attachments.length === 0) setAsk('no-file')
+    else onSend(draft)
+  }
+
+  return (
+    <section className="compose">
+      <div className="toolbar">
+        <button className="btn" onClick={close}>
+          <Icon name="back" /> Indietro
+        </button>
+      </div>
+      <label>
+        A chi
+        <input
+          autoFocus={!initial.to}
+          value={draft.to}
+          aria-invalid={error !== ''}
+          onChange={(e) => {
+            set({ to: e.target.value })
+            setError('')
+          }}
+        />
+      </label>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <label>
+        Oggetto
+        <input value={draft.subject} onChange={(e) => set({ subject: e.target.value })} />
+      </label>
+      <label>
+        Messaggio
+        <textarea
+          autoFocus={initial.to !== ''}
+          rows={9}
+          value={draft.body}
+          onChange={(e) => set({ body: e.target.value })}
+        />
+      </label>
+
+      {draft.attachments.length > 0 && (
+        <ul className="files" aria-label="Documenti allegati">
+          {draft.attachments.map((file, i) => (
+            <li className="file" key={i}>
+              <Icon name="file" />
+              <span className="file-name">
+                <strong>{file.name}</strong>
+                <small>{file.size}</small>
+              </span>
+              <button
+                className="btn"
+                aria-label={`Togli ${file.name}`}
+                onClick={() => set({ attachments: draft.attachments.filter((_, n) => n !== i) })}
+              >
+                Togli
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="answer">
+        <button className="btn primary" onClick={send}>
+          <Icon name="sent" /> Invia
+        </button>
+        <button className="btn" onClick={() => picker.current?.click()}>
+          <Icon name="clip" /> Allega documento
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const added = [...(e.target.files ?? [])].map((f) => ({ name: f.name, size: fileSize(f.size) }))
+            set({ attachments: [...draft.attachments, ...added] })
+            e.target.value = ''
+          }}
+        />
+      </div>
+
+      {draft.quote && <blockquote>{draft.quote}</blockquote>}
+
+      {ask === 'discard' && (
+        <Modal title="Vuoi buttare questa mail?" onClose={() => setAsk(null)}>
+          <p>Quello che hai scritto andrà perso.</p>
+          <div className="modal-buttons">
+            <button className="btn primary" onClick={() => setAsk(null)}>
+              Continua a scrivere
+            </button>
+            <button className="btn danger" onClick={onClose}>
+              Butta via
+            </button>
+          </div>
+        </Modal>
+      )}
+      {ask === 'no-file' && (
+        <Modal title="Manca il documento?" onClose={() => setAsk(null)}>
+          <p>Nel messaggio parli di un allegato, ma non hai aggiunto nessun documento.</p>
+          <div className="modal-buttons">
+            <button className="btn primary" onClick={() => setAsk(null)}>
+              Torna alla mail
+            </button>
+            <button className="btn" onClick={() => onSend(draft)}>
+              Invia lo stesso
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { normalize } from '../format'
+import type { Category } from '../types'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
+
+interface PickProps {
+  categories: Category[]
+  current: string | null
+  onPick: (id: string | null) => void
+  onNew: () => void
+  onClose: () => void
+}
+
+export function PickCategory({ categories, current, onPick, onNew, onClose }: PickProps) {
+  return (
+    <Modal title="In quale categoria?" onClose={onClose}>
+      <div className="choices">
+        {categories.map((c) => (
+          <button key={c.id} className="btn" aria-pressed={current === c.id} onClick={() => onPick(c.id)}>
+            <i className="dot" style={{ background: c.color }} /> {c.name}
+          </button>
+        ))}
+        <button className="btn" aria-pressed={current === null} onClick={() => onPick(null)}>
+          Senza categoria
+        </button>
+        <button className="btn" onClick={onNew}>
+          <Icon name="plus" /> Nuova categoria
+        </button>
+      </div>
+      <div className="modal-buttons">
+        <button className="btn" onClick={onClose}>
+          Annulla
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+interface NameProps {
+  category: Category | null
+  categories: Category[]
+  onSave: (name: string) => void
+  onClose: () => void
+}
+
+export function NameCategory({ category, categories, onSave, onClose }: NameProps) {
+  const [name, setName] = useState(category?.name ?? '')
+  const clean = name.trim()
+  const taken = categories.some((c) => c.id !== category?.id && normalize(c.name) === normalize(clean))
+
+  return (
+    <Modal title={category ? 'Cambia nome' : 'Nuova categoria'} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (clean && !taken) onSave(clean)
+        }}
+      >
+        <label>
+          Nome
+          <input autoFocus maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {taken && (
+          <p className="error" role="alert">
+            C’è già una categoria con questo nome.
+          </p>
+        )}
+        <div className="modal-buttons">
+          <button type="submit" className="btn primary" disabled={!clean || taken}>
+            Salva
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            Annulla
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

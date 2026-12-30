@@ -1,0 +1,27 @@
+const PATHS = {
+  write: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
+  inbox: 'M4 13l3-8h10l3 8v6H4v-6zM4 13h5l1.5 2.5h3L15 13h5',
+  sent: 'M4 12l16-8-6 16-3-6-7-2zM11 14l9-10',
+  archive: 'M4 5h16v4H4zM5.5 9v10h13V9M10 13h4',
+  trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5',
+  spam: 'M12 4l9 16H3l9-16zM12 10v5M12 17.2v.3',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  reply: 'M10 6l-6 6 6 6M4 12h10c4 0 6 2 6 6',
+  forward: 'M14 6l6 6-6 6M20 12H10c-4 0-6 2-6 6',
+  clip: 'M8 12l6-6a3 3 0 014 4l-8 8a5 5 0 01-7-7l7-7',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L21 21',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M18 6L6 18'
+} as const
+
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
