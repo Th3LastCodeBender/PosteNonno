@@ -69,6 +69,11 @@ export class Gmail extends Mailbox {
     return found
   }
 
+  protected override async quiet(c: ImapFlow): Promise<Set<number>> {
+    const special = await this.tabs(c)
+    return new Set([...special].filter(([, tab]) => tab !== 'updates').map(([uid]) => uid))
+  }
+
   private inbox(view: string | null): Promise<Mail[]> {
     return this.inPath('INBOX', true, async (c) => {
       await c.noop()

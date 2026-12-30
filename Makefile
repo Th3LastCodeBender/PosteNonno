@@ -1,6 +1,7 @@
 # make            avvia l'app
 # make installer  crea il file da installare (Windows o Mac, secondo il computer)
 # make test       prova automatica dell'interfaccia
+# make pubblica   pubblica una versione nuova: chi ha già Posta la riceve da sola
 
 ifeq ($(OS),Windows_NT)
   # Trova Node installato con scoop anche nei terminali aperti prima di installarlo.
@@ -18,7 +19,7 @@ endif
 DEPS := node_modules/.package-lock.json
 
 .DEFAULT_GOAL := run
-.PHONY: run installer test
+.PHONY: run installer test pubblica
 
 run: $(DEPS)
 	$(NPM) run dev
@@ -32,6 +33,11 @@ test: $(DEPS)
 	$(NPM) run test:gmail -- $(ELECTRON) .
 	$(NPM) run test:yahoo -- $(ELECTRON) .
 	$(NPM) run test:scanner -- $(ELECTRON) .
+	$(NPM) run test:avvisi -- $(ELECTRON) .
+
+pubblica:
+	$(NPM) version patch -m "Versione %s"
+	git push --follow-tags
 
 # Scarica le dipendenze solo la prima volta o quando cambiano.
 $(DEPS): package-lock.json

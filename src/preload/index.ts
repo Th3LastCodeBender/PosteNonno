@@ -1,7 +1,20 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { PostaApi } from '../renderer/src/types'
 
+function listen<T>(event: string, work: (value: T) => void): () => void {
+  const listener = (_event: unknown, value: T) => work(value)
+  ipcRenderer.on(event, listener)
+  return () => ipcRenderer.removeListener(event, listener)
+}
+
 const api: PostaApi = {
+  options: () => ipcRenderer.invoke('options'),
+  setOptions: (options) => ipcRenderer.invoke('setOptions', options),
+  readyVersion: () => ipcRenderer.invoke('readyVersion'),
+  installUpdate: () => ipcRenderer.invoke('installUpdate'),
+  onNews: (work) => listen('news', work),
+  onOpen: (work) => listen('open', work),
+  onUpdate: (work) => listen('update', work),
   accounts: () => ipcRenderer.invoke('accounts'),
   connect: (kind, email, password, name) => ipcRenderer.invoke('connect', kind, email, password, name),
   setName: (name) => ipcRenderer.invoke('setName', name),

@@ -1,11 +1,42 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeImage, Tray } from 'electron'
 import { join } from 'node:path'
 import { setupIpc } from './ipc'
 import { setupMenu } from './menu'
+import { HIDDEN, loadOptions } from './settings'
+import icon from '../../build/icon.png?asset'
 
 let win: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
 
-function createWindow(): void {
+/** "Sempre pronta": un'icona vicino all'orologio, perché la finestra può essere chiusa. Su Mac c'è il Dock. */
+function updateTray(): void {
+  const wanted = loadOptions().stay && process.platform !== 'darwin'
+  if (!wanted) {
+    tray?.destroy()
+    tray = null
+  } else if (!tray) {
+    tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 32, height: 32, quality: 'best' }))
+    tray.setToolTip('Posta')
+    tray.on('click', show)
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Apri Posta', click: show },
+        { label: 'Spegni Posta', click: () => app.quit() }
+      ])
+    )
+  }
+}
+
+function show(): void {
+  if (!win) return createWindow()
+  if (win.isMinimized()) win.restore()
+  if (!win.isVisible()) win.maximize()
+  win.show()
+  win.focus()
+}
+
+function createWindow(hidden = false): void {
   win = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -23,8 +54,18 @@ function createWindow(): void {
   })
 
   win.once('ready-to-show', () => {
+    if (hidden) return
     win?.maximize()
     win?.show()
+  })
+  // La finestra sparisce ma Posta resta accesa: anche una mail iniziata resta dov'è.
+  win.on('close', (event) => {
+    if (quitting || !tray) return
+    event.preventDefault()
+    win?.hide()
+  })
+  win.on('query-session-end', () => {
+    quitting = true
   })
   win.on('closed', () => {
     win = null
@@ -44,6 +85,7 @@ function createWindow(): void {
       noLink: true
     })
     if (choice === 1) event.preventDefault()
+    else quitting = false
   })
 
   // Le mail non devono mai poter aprire finestre o portare l'app su un altro sito.
@@ -60,16 +102,20 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (!win) return
-    if (win.isMinimized()) win.restore()
-    win.focus()
+    show()
+  })
+
+  app.on('before-quit', () => {
+    quitting = true
   })
 
   void app.whenReady().then(() => {
-    app.setAppUserModelId('it.posta.app')
+    // Windows mostra gli avvisi solo a nome di un programma che conosce.
+    app.setAppUserModelId(app.isPackaged ? 'it.posta.app' : process.execPath)
     setupMenu(app.isPackaged)
-    setupIpc()
-    createWindow()
+    setupIpc({ show, tell: (event, value) => win?.webContents.send(event, value), options: updateTray })
+    updateTray()
+    createWindow(tray !== null && process.argv.includes(HIDDEN))
     // Mac: clic sull'icona nel Dock dopo aver chiuso la finestra.
     app.on('activate', () => {
       if (!win) createWindow()

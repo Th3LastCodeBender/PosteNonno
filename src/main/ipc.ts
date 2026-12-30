@@ -4,15 +4,26 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type AccountInfo, type Contact, type Folder, type Kind, type Move, type Outgoing, type Place } from '../renderer/src/types'
+import { FOLDER_NAMES, type Options, type AccountInfo, type Contact, type Folder, type Kind, type Move, type Outgoing, type Place } from '../renderer/src/types'
 import { loadAccounts, saveAccounts, type Account } from './account'
 import { avatar } from './avatars'
 import * as copy from './copy'
 import { Gmail } from './gmail'
 import { explain, type Mailbox } from './mailbox'
+import { watch } from './notify'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
+import { loadOptions, saveOptions } from './settings'
+import { installUpdate, readyVersion, watchUpdates } from './update'
 import { Yahoo } from './yahoo'
+
+/** Quello che la finestra deve saper fare per il resto del programma. */
+export interface Screen {
+  show: () => void
+  tell: (event: string, value?: unknown) => void
+  /** Impostazioni cambiate. */
+  options: () => void
+}
 
 // Gli altri tipi (programmi, script) si possono solo salvare.
 const CAN_OPEN = new Set(
@@ -206,7 +217,7 @@ async function sendMail(mail: Outgoing): Promise<string> {
   return note
 }
 
-export function setupIpc(): void {
+export function setupIpc(screen: Screen): void {
   for (const account of loadAccounts()) boxes.set(account.email, boxFor(account))
   powerMonitor.on('resume', () => boxes.forEach((b) => b.drop()))
   app.on('quit', () => {
@@ -217,6 +228,24 @@ export function setupIpc(): void {
       // Un documento ancora aperto resta nella cartella temporanea.
     }
   })
+
+  watch(
+    () => [...boxes.values()],
+    () => screen.tell('news'),
+    (mail) => {
+      screen.show()
+      if (mail) screen.tell('open', mail)
+    }
+  )
+  watchUpdates((version) => screen.tell('update', version))
+  handle('options', loadOptions)
+  handle('setOptions', (next) => {
+    const saved = saveOptions(next as Options)
+    screen.options()
+    return saved
+  })
+  handle('readyVersion', readyVersion)
+  handle('installUpdate', installUpdate)
 
   const save = () => saveAccounts([...boxes.values()].map((b) => b.account))
   handle('accounts', infos)

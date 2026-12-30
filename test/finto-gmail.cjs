@@ -129,6 +129,7 @@ function serve(sock) {
       const user = (id) => [...MAILS[id].labels].some((l) => l[0] !== '\\')
       const uids = inBox(path).filter((id) => gids.length ? gids.includes(MAILS[id].gid)
         : up.includes('CATEGORY:') ? up.includes('CATEGORY:' + (MAILS[id].tab ?? 'nessuna').toUpperCase())
+        : /\bUID \d+:\*/.test(up.slice(4)) ? !MAILS[id].seen && id >= Number(up.slice(4).match(/UID (\d+):/)[1])
         : up.endsWith('SEARCH UNSEEN') ? !MAILS[id].seen
         : up.includes('IS:STARRED') ? !!MAILS[id].star
         : up.endsWith('SEARCH ALL') ? true
@@ -144,7 +145,7 @@ function serve(sock) {
         if (!set.split(',').some((r) => { const [a, b = a] = r.split(':'); return n >= Number(a) && (b === '*' || n <= Number(b)) })) return
         const m = MAILS[id], out = [`UID ${id}`, `X-GM-MSGID ${m.gid}`]
         if (up.includes('FLAGS')) out.push(`FLAGS (${[m.seen && '\\Seen', m.star && '\\Flagged'].filter(Boolean).join(' ')})`)
-        if (up.includes('INTERNALDATE')) out.push(`INTERNALDATE "2${id}-Dec-2026 09:00:00 +0100"`)
+        if (up.includes('INTERNALDATE')) out.push(`INTERNALDATE "${m.date ?? `2${id}-Dec-2026 09:00:00 +0100`}"`)
         if (up.includes('X-GM-LABELS')) out.push(`X-GM-LABELS (${[...m.labels].map((l) => JSON.stringify(enc(l))).join(' ')})`)
         if (up.includes('ENVELOPE')) out.push(`ENVELOPE ${m.env}`)
         if (up.includes('BODYSTRUCTURE')) out.push(`BODYSTRUCTURE ${m.body}`)

@@ -268,6 +268,40 @@ export abstract class Mailbox {
     return total === 0 ? [] : c.fetchAll(`${Math.max(1, total - LIMIT + 1)}:*`, FIELDS)
   }
 
+  /** Mail di Ricevute da non annunciare, come le promozioni. */
+  protected async quiet(_c: ImapFlow): Promise<Set<number>> {
+    return new Set()
+  }
+
+  private seen: { validity: string; uid: number } | null = null
+
+  /** Mail non lette arrivate dall'ultimo controllo; la prima volta nessuna. */
+  news(): Promise<Mail[]> {
+    return this.inPath('INBOX', true, async (c) => {
+      await c.noop()
+      if (!c.mailbox) return []
+      const validity = String(c.mailbox.uidValidity)
+      if (this.seen?.validity !== validity) {
+        this.seen = { validity, uid: c.mailbox.uidNext - 1 }
+        return []
+      }
+      const last = this.seen.uid
+      const some = (await c.search({ uid: `${last + 1}:*`, seen: false }, { uid: true })) || []
+      // "n:*" comprende sempre l'ultima mail, anche se è vecchia.
+      const uids = some.filter((uid) => uid > last)
+      if (uids.length === 0) return []
+      const quiet = await this.quiet(c)
+      const found = await c.fetchAll(uids, FIELDS, { uid: true })
+      this.seen = { validity, uid: Math.max(...uids) }
+      // Una mail vecchia rimessa in Ricevute prende un numero nuovo, ma non è una novità.
+      const recent = Date.now() - 24 * 60 * 60_000
+      return found
+        .filter((m) => m.emailId && !quiet.has(m.uid) && new Date(m.internalDate ?? 0).getTime() > recent)
+        .map((m) => this.toMail(m, 'inbox', [], 'INBOX'))
+        .filter((m) => m.address.toLowerCase() !== this.account.email)
+    })
+  }
+
   /** Aprire una mail la segna come letta anche sul server. */
   read(gid: string): Promise<string> {
     return this.onMail(gid, false, async (c, uid) => {

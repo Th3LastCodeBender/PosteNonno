@@ -110,6 +110,7 @@ export function App() {
   const [loading, setLoading] = useState(false)
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [tick, setTick] = useState(0)
+  const [version, setVersion] = useState('')
   // Dove tornare dopo "Rimetti a posto": dall'archivio e, a parte, dal cestino.
   const origin = useRef(new Map<string, Folder>())
   const [trashedFrom, setTrashedFrom] = useStored<[string, Place][]>('dal-cestino', [], Array.isArray)
@@ -294,6 +295,27 @@ export function App() {
         setFailure(e.message)
       })
   }
+
+  // Clic su un avviso. Se sta scrivendo si resta sulla sua mail.
+  const openNews = useRef((_mail: Mail) => {})
+  openNews.current = (mail) => {
+    if (writing) return
+    goTo('inbox')
+    setOnly(null)
+    setTab(null)
+    setDialog(null)
+    setMails((all) => (all.some((m) => m.id === mail.id) ? all : [mail, ...all]))
+    openMail(mail)
+  }
+  useEffect(() => {
+    const stop = [
+      window.posta.onNews(() => setTick((n) => n + 1)),
+      window.posta.onOpen((mail) => openNews.current(mail)),
+      window.posta.onUpdate(setVersion)
+    ]
+    call(window.posta.readyVersion()).then((v) => v && setVersion(v)).catch(() => undefined)
+    return () => stop.forEach((off) => off())
+  }, [])
 
   /** Sposta subito qui e poi sul server; se rifiuta, tutto torna com'era. */
   const place = async (moves: { mail: Mail; to: Place }[]): Promise<Mail[]> => {
@@ -802,6 +824,17 @@ export function App() {
         onTextSize={setTextSize}
       />
       <main>
+        {version && !draft && (
+          <div className="demo update" role="status">
+            <span>È pronta una versione nuova di Posta.</span>
+            <button
+              className="btn primary"
+              onClick={() => void call(window.posta.installUpdate()).catch((e: Error) => setFailure(e.message))}
+            >
+              Aggiorna ora
+            </button>
+          </div>
+        )}
         {real ? (
           <div className="demo">
             {many ? (

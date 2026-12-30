@@ -100,12 +100,28 @@ export interface Scanner {
   name: string
 }
 
+export interface Options {
+  /** Avvisa quando arriva una mail. */
+  notify: boolean
+  /** Si apre con il computer e resta accesa a finestra chiusa. */
+  stay: boolean
+}
+
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export interface PostaApi {
   accounts: () => Promise<Result<AccountInfo[]>>
   /** Aggiunge una casella, o ne cambia la password; torna tutte quelle collegate. */
   connect: (kind: Kind, email: string, password: string, name: string) => Promise<Result<AccountInfo[]>>
+  options: () => Promise<Result<Options>>
+  setOptions: (options: Options) => Promise<Result<Options>>
+  /** Versione nuova già pronta, o vuoto. */
+  readyVersion: () => Promise<Result<string>>
+  installUpdate: () => Promise<Result<void>>
+  /** Tornano la funzione per smettere di ascoltare. */
+  onNews: (listen: () => void) => () => void
+  onOpen: (listen: (mail: Mail) => void) => () => void
+  onUpdate: (listen: (version: string) => void) => () => void
   setName: (name: string) => Promise<Result<string>>
   disconnect: (email: string) => Promise<Result<AccountInfo[]>>
   /** view: in Archivio null tutto, '' senza etichetta, o un'etichetta; in Ricevute la scheda o null. */

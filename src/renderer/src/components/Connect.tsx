@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { call } from '../api'
-import { KIND_NAMES, type AccountInfo, type Kind } from '../types'
+import { KIND_NAMES, type AccountInfo, type Kind, type Options } from '../types'
 import { Modal } from './Modal'
 
 interface ConnectProps {
@@ -111,6 +111,10 @@ interface SettingsProps {
 export function Settings({ accounts, onAdd, onRemove, name, images, onDone, onClose }: SettingsProps) {
   const [show, setShow] = useState(images)
   const [value, setValue] = useState(name)
+  const [options, setOptions] = useState<Options | null>(null)
+  useEffect(() => {
+    call(window.posta.options()).then(setOptions).catch(() => undefined)
+  }, [])
   const [error, setError] = useState('')
   return (
     <Modal title="Impostazioni" onClose={onClose}>
@@ -134,7 +138,9 @@ export function Settings({ accounts, onAdd, onRemove, name, images, onDone, onCl
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          call(window.posta.setName(value))
+          const saving = options ? call(window.posta.setOptions(options)) : Promise.resolve(null)
+          saving
+            .then(() => call(window.posta.setName(value)))
             .then((saved) => onDone(saved, show))
             .catch((e: Error) => setError(e.message))
         }}
@@ -150,6 +156,24 @@ export function Settings({ accounts, onAdd, onRemove, name, images, onDone, onCl
             <small>Per trovarle, Posta chiede a Gravatar (persone) e DuckDuckGo (aziende).</small>
           </span>
         </label>
+        {options && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={options.notify} onChange={(e) => setOptions({ ...options, notify: e.target.checked })} />
+              <span>
+                Avvisami quando arriva una mail
+                <small>Non per Promozioni e Social.</small>
+              </span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={options.stay} onChange={(e) => setOptions({ ...options, stay: e.target.checked })} />
+              <span>
+                Tieni Posta sempre pronta
+                <small>Si apre con il computer e gli avvisi arrivano anche a finestra chiusa.</small>
+              </span>
+            </label>
+          </>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

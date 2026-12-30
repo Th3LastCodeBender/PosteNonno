@@ -14,11 +14,18 @@
     "test:ui": "node test/ui.cjs",
     "test:gmail": "node test/gmail.cjs",
     "test:yahoo": "node test/yahoo.cjs",
-    "test:scanner": "node test/scanner.cjs"
+    "test:scanner": "node test/scanner.cjs",
+    "test:avvisi": "node test/avvisi.cjs"
   },
   "build": {
     "appId": "it.posta.app",
     "productName": "Posta",
+    "publish": {
+      "provider": "github",
+      "owner": "Th3LastCodeBender",
+      "repo": "PosteNonno",
+      "releaseType": "release"
+    },
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -74,6 +81,7 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "html-to-text": "^10.0.1",
     "imapflow": "^2.15.3",
     "nodemailer": "^11.4.1"

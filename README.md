@@ -57,11 +57,29 @@ un'etichetta. Scrivendo il destinatario, l'app propone gli indirizzi delle ultim
 Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indirizzo) e da DuckDuckGo
 (che riceve il dominio). Si spengono da Impostazioni.
 
+## Avvisi e aggiornamenti
+
+Quando arriva una mail compare un avviso; un clic la apre. Promozioni e Social non avvisano. Da
+Impostazioni si può spegnere, oppure scegliere "Tieni Posta sempre pronta": si apre con il computer e
+resta accesa vicino all'orologio anche a finestra chiusa.
+
+Per pubblicare una versione nuova, con tutto già salvato in un commit:
+
+    make pubblica
+
+Aumenta il numero di versione e manda il tag a GitHub, che prepara gli installer e li mette in Releases.
+Su Windows chi ha già Posta installata la scarica da sola e vede "Aggiorna ora". Su Mac il pulsante apre
+la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
+
+Gli installer non sono firmati: la prima volta Windows chiede conferma ("Ulteriori informazioni" >
+"Esegui comunque"). Chi controlla l'account GitHub controlla gli aggiornamenti: tieni attiva la verifica in
+due passaggi.
+
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer
-2. Lettura: Gmail e Yahoo insieme (fatto: IMAP, allegati, ricerca; Yahoo provato solo con un server finto)
+2. Lettura: Gmail e Yahoo insieme (fatto: IMAP, allegati, ricerca)
 3. Scrittura: invio (SMTP), risposte, controlli (fatto)
 4. Archivio: categorie salvate come etichette su Gmail, copia locale (fatto)
 5. Scanner di rete eSCL/AirScan, provato con Epson ET-2550: PDF (fatto), poi OCR
-6. Consegna: notifiche, aggiornamenti, prova dal vivo
+6. Consegna: notifiche e aggiornamenti (fatto), poi prova dal vivo
