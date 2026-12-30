@@ -34,5 +34,5 @@ La password e la copia locale delle mail restano sul computer, cifrate dal siste
 2. Lettura: Gmail (fatto: IMAP, allegati, ricerca), poi Yahoo
 3. Scrittura: invio (SMTP), risposte, controlli (fatto)
 4. Archivio: categorie salvate come etichette su Gmail, copia locale (fatto)
-5. Scanner: PDF, poi OCR
+5. Scanner di rete eSCL/AirScan, provato con Epson ET-2550: PDF (fatto), poi OCR
 6. Consegna: notifiche, aggiornamenti, prova dal vivo

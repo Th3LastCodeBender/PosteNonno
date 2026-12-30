@@ -3,6 +3,7 @@ import { fileSize } from '../format'
 import type { Draft } from '../types'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
+import { Scan } from './Scan'
 
 interface Props {
   initial: Draft
@@ -13,6 +14,7 @@ interface Props {
 export function Compose({ initial, onClose, onSend }: Props) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
+  const [scanning, setScanning] = useState(false)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   const [ask, setAsk] = useState<'discard' | 'no-file' | null>(null)
@@ -22,13 +24,19 @@ export function Compose({ initial, onClose, onSend }: Props) {
   const changed = JSON.stringify(draft) !== JSON.stringify(initial)
   // Chiudendo la finestra, il processo principale chiede conferma (will-prevent-unload).
   useEffect(() => {
-    if (!changed && !sending) return
+    if (!changed && !sending && !scanning) return
     const guard = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [changed, sending])
+  }, [changed, sending, scanning])
 
   const close = () => (changed ? setAsk('discard') : onClose())
+
+  const attach = (files: File[]) =>
+    setDraft((d) => ({
+      ...d,
+      attachments: [...d.attachments, ...files.map((f) => ({ name: f.name, size: fileSize(f.size), file: f }))]
+    }))
 
   const deliver = async () => {
     setAsk(null)
@@ -123,14 +131,16 @@ export function Compose({ initial, onClose, onSend }: Props) {
         <button className="btn" onClick={() => picker.current?.click()}>
           <Icon name="clip" /> Allega documento
         </button>
+        <button className="btn" onClick={() => setScanning(true)}>
+          <Icon name="scan" /> Scansiona documento
+        </button>
         <input
           ref={picker}
           type="file"
           multiple
           hidden
           onChange={(e) => {
-            const added = [...(e.target.files ?? [])].map((f) => ({ name: f.name, size: fileSize(f.size), file: f }))
-            set({ attachments: [...draft.attachments, ...added] })
+            attach([...(e.target.files ?? [])])
             e.target.value = ''
           }}
         />
@@ -138,6 +148,15 @@ export function Compose({ initial, onClose, onSend }: Props) {
 
       {draft.quote && <blockquote>{draft.quote}</blockquote>}
 
+      {scanning && (
+        <Scan
+          onClose={() => setScanning(false)}
+          onDone={(file) => {
+            attach([file])
+            setScanning(false)
+          }}
+        />
+      )}
       {ask === 'discard' && (
         <Modal title="Vuoi buttare questa mail?" onClose={() => setAsk(null)}>
           <p>Quello che hai scritto andrà perso.</p>

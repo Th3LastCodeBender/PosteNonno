@@ -12,7 +12,8 @@
     "installer": "npm run build && electron-builder --win --x64 --publish never",
     "installer:mac": "npm run build && electron-builder --mac --arm64 --x64 --publish never",
     "test:ui": "node test/ui.cjs",
-    "test:gmail": "node test/gmail.cjs"
+    "test:gmail": "node test/gmail.cjs",
+    "test:scanner": "node test/scanner.cjs"
   },
   "build": {
     "appId": "it.posta.app",
@@ -47,6 +48,12 @@
       "category": "public.app-category.productivity",
       "identity": "-",
       "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Posta cerca lo scanner nella rete di casa.",
+        "NSBonjourServices": [
+          "_uscan._tcp"
+        ]
+      },
       "artifactName": "Posta-Mac-${arch}-${version}.${ext}"
     }
   },

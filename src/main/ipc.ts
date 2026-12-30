@@ -8,6 +8,7 @@ import { FOLDER_NAMES, type Folder, type Outgoing, type Place } from '../rendere
 import { forgetAccount, loadAccount, saveAccount } from './account'
 import * as copy from './copy'
 import * as gmail from './gmail'
+import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 
 // Gli altri tipi (programmi, script) si possono solo salvare.
@@ -167,6 +168,9 @@ export function setupIpc(): void {
   handle('search', (query) => gmail.search(String(query).slice(0, 200)))
   handle('read', (id) => read(gidOf(id)))
   handle('send', (mail) => sendMail(mail as Outgoing))
+  handle('scanners', scanners)
+  handle('scan', (id) => scan(String(id)))
+  handle('stopScan', stopScan)
   handle('google', () => shell.openExternal('https://myaccount.google.com/apppasswords'))
 
   handle('openFile', async (id, part, fileName) => {

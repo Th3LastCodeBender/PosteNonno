@@ -61,6 +61,11 @@ export interface Outgoing {
   files: ({ name: string; data: ArrayBuffer } | { name: string; mailId: string; part: string })[]
 }
 
+export interface Scanner {
+  id: string
+  name: string
+}
+
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export interface PostaApi {
@@ -79,6 +84,10 @@ export interface PostaApi {
   search: (query: string) => Promise<Result<Mail[]>>
   read: (id: string) => Promise<Result<string>>
   send: (mail: Outgoing) => Promise<Result<void>>
+  scanners: () => Promise<Result<Scanner[]>>
+  /** Una pagina in JPEG. */
+  scan: (id: string) => Promise<Result<Uint8Array>>
+  stopScan: () => Promise<Result<void>>
   google: () => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
