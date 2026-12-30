@@ -9,13 +9,12 @@ interface Props {
   unread: number
   textSize: number
   locked: boolean
-  canWrite: boolean
   onOpen: (folder: Folder) => void
   onWrite: () => void
   onTextSize: (size: number) => void
 }
 
-export function Sidebar({ folder, unread, textSize, locked, canWrite, onOpen, onWrite, onTextSize }: Props) {
+export function Sidebar({ folder, unread, textSize, locked, onOpen, onWrite, onTextSize }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -32,12 +31,10 @@ export function Sidebar({ folder, unread, textSize, locked, canWrite, onOpen, on
 
   return (
     <aside className="sidebar">
-      {canWrite && (
-        <button className="write" disabled={locked} onClick={onWrite}>
-          <Icon name="write" />
-          Scrivi
-        </button>
-      )}
+      <button className="write" disabled={locked} onClick={onWrite}>
+        <Icon name="write" />
+        Scrivi
+      </button>
       <nav>{MAIN.map(item)}</nav>
       <div className="sidebar-end">
         {item('spam')}

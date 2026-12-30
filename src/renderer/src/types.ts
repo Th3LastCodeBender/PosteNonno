@@ -5,6 +5,10 @@ export interface Attachment {
   size: string
   /** Posizione dentro la mail vera; le mail finte non ce l'hanno. */
   part?: string
+  /** Documento scelto dal computer. */
+  file?: File
+  /** Documento di una mail inoltrata. */
+  mailId?: string
 }
 
 export interface Mail {
@@ -13,6 +17,8 @@ export interface Mail {
   categoryId: string | null
   from: string
   address: string
+  /** Dove il mittente vuole le risposte, se diverso. */
+  replyTo?: string
   to: string
   subject: string
   body: string
@@ -34,7 +40,17 @@ export interface Draft {
   subject: string
   body: string
   quote: string
+  /** Mail a cui si risponde. */
+  replyId?: string
   attachments: Attachment[]
+}
+
+export interface Outgoing {
+  to: string
+  subject: string
+  text: string
+  replyId?: string
+  files: ({ name: string; data: ArrayBuffer } | { name: string; mailId: string; part: string })[]
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -46,6 +62,7 @@ export interface PostaApi {
   list: (folder: Folder) => Promise<Result<Mail[]>>
   search: (query: string) => Promise<Result<Mail[]>>
   read: (id: string) => Promise<Result<string>>
+  send: (mail: Outgoing) => Promise<Result<void>>
   google: () => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>

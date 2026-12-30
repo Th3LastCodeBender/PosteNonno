@@ -13,8 +13,8 @@ interface Props {
   onTrash: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
-  /** Posta vera: per ora si legge soltanto. */
-  readOnly: boolean
+  /** Posta vera: per ora non si può spostare. */
+  fixed: boolean
 }
 
 export type FileAction = 'open' | 'save'
@@ -30,22 +30,22 @@ export function MailView(p: Props) {
           <Icon name="back" /> Indietro
         </button>
         <span className="spacer" />
-        {!p.readOnly && (removed || mail.folder === 'archive') && (
+        {!p.fixed && (removed || mail.folder === 'archive') && (
           <button className="btn" onClick={p.onRestore}>
             <Icon name="inbox" /> Rimetti a posto
           </button>
         )}
-        {!p.readOnly && !removed && mail.folder !== 'archive' && (
+        {!p.fixed && !removed && mail.folder !== 'archive' && (
           <button className="btn" onClick={p.onArchive}>
             <Icon name="archive" /> Archivia
           </button>
         )}
-        {!p.readOnly && !removed && (
+        {!p.fixed && !removed && (
           <button className="btn" onClick={p.onPickCategory}>
             <Icon name="folder" /> {mail.folder === 'archive' ? 'Categoria' : 'Archivia in…'}
           </button>
         )}
-        {!p.readOnly && mail.folder !== 'trash' && (
+        {!p.fixed && mail.folder !== 'trash' && (
           <button className="btn danger" onClick={p.onTrash}>
             <Icon name="trash" /> Elimina
           </button>
@@ -76,7 +76,7 @@ export function MailView(p: Props) {
 
       <div className="body">{mail.loaded === false ? 'Carico la mail…' : mail.body}</div>
 
-      {!p.readOnly && mail.folder !== 'spam' && (
+      {mail.loaded !== false && mail.folder !== 'spam' && (
         <div className="answer">
           <button className="btn primary" onClick={p.onReply}>
             <Icon name="reply" /> Rispondi

@@ -4,9 +4,10 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Folder } from '../renderer/src/types'
+import { FOLDER_NAMES, type Folder, type Outgoing } from '../renderer/src/types'
 import { forgetAccount, loadAccount, saveAccount } from './account'
 import * as gmail from './gmail'
+import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 
 // Gli altri tipi (programmi, script) si possono solo salvare.
 const CAN_OPEN = new Set(
@@ -63,6 +64,34 @@ async function store(id: unknown, part: unknown, path: string): Promise<void> {
     await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => undefined)
 }
 
+async function fileContent(file: Outgoing['files'][number]): Promise<Buffer> {
+  if ('data' in file) return Buffer.from(file.data)
+  // Mail inoltrata: il documento si riprende da Gmail.
+  const [folder, uid] = parseId(file.mailId)
+  const chunks: Buffer[] = []
+  await gmail.download(folder, uid, parsePart(file.part), async (content) => {
+    for await (const chunk of content) chunks.push(chunk as Buffer)
+  })
+  return Buffer.concat(chunks)
+}
+
+async function sendMail(mail: Outgoing): Promise<void> {
+  const account = loadAccount()
+  if (!account) throw new Error('Nessuna casella collegata.')
+  const to = recipients(mail.to)
+  const files: Letter['files'] = []
+  let total = 0
+  for (const file of mail.files) {
+    const content = await fileContent(file)
+    total += content.length
+    if (total > MAX_FILES) throw new Error(TOO_BIG)
+    files.push({ filename: safeName(file.name), content })
+  }
+  // Se la mail originale non c'è più, la risposta parte lo stesso.
+  const thread = mail.replyId ? await gmail.thread(...parseId(mail.replyId)).catch(() => null) : null
+  await send(account, { to, subject: String(mail.subject), text: String(mail.text), files, thread })
+}
+
 export function setupIpc(): void {
   gmail.use(loadAccount())
   powerMonitor.on('resume', gmail.drop)
@@ -89,6 +118,7 @@ export function setupIpc(): void {
   handle('list', (folder) => gmail.list(folderOf(folder)))
   handle('search', (query) => gmail.search(String(query).slice(0, 200)))
   handle('read', (id) => gmail.read(...parseId(id)))
+  handle('send', (mail) => sendMail(mail as Outgoing))
   handle('google', () => shell.openExternal('https://myaccount.google.com/apppasswords'))
 
   handle('openFile', async (id, part, fileName) => {

@@ -7,12 +7,14 @@ import { Modal } from './Modal'
 interface Props {
   initial: Draft
   onClose: () => void
-  onSend: (draft: Draft) => void
+  onSend: (draft: Draft) => Promise<void>
 }
 
 export function Compose({ initial, onClose, onSend }: Props) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState('')
   const [ask, setAsk] = useState<'discard' | 'no-file' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
@@ -20,25 +22,38 @@ export function Compose({ initial, onClose, onSend }: Props) {
   const changed = JSON.stringify(draft) !== JSON.stringify(initial)
   // Chiudendo la finestra, il processo principale chiede conferma (will-prevent-unload).
   useEffect(() => {
-    if (!changed) return
+    if (!changed && !sending) return
     const guard = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [changed])
+  }, [changed, sending])
 
   const close = () => (changed ? setAsk('discard') : onClose())
 
+  const deliver = async () => {
+    setAsk(null)
+    setFailure('')
+    setSending(true)
+    try {
+      await onSend(draft)
+    } catch (e) {
+      setFailure((e as Error).message)
+      setSending(false)
+    }
+  }
+
   const send = () => {
-    if (!/^\S+@\S+\.\S+$/.test(draft.to.trim())) {
+    const people = draft.to.split(/[,;]/).map((a) => a.trim()).filter(Boolean)
+    if (people.length === 0 || !people.every((a) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a))) {
       setError('Controlla l’indirizzo: deve essere come nome@esempio.it')
       return
     }
     if (/allegat|allego/i.test(draft.body) && draft.attachments.length === 0) setAsk('no-file')
-    else onSend(draft)
+    else void deliver()
   }
 
   return (
-    <section className="compose">
+    <fieldset className="compose" disabled={sending}>
       <div className="toolbar">
         <button className="btn" onClick={close}>
           <Icon name="back" /> Indietro
@@ -96,9 +111,14 @@ export function Compose({ initial, onClose, onSend }: Props) {
         </ul>
       )}
 
+      {failure && (
+        <p className="error failure" role="alert">
+          {failure}
+        </p>
+      )}
       <div className="answer">
         <button className="btn primary" onClick={send}>
-          <Icon name="sent" /> Invia
+          <Icon name="sent" /> {sending ? 'Invio in corso…' : 'Invia'}
         </button>
         <button className="btn" onClick={() => picker.current?.click()}>
           <Icon name="clip" /> Allega documento
@@ -109,7 +129,7 @@ export function Compose({ initial, onClose, onSend }: Props) {
           multiple
           hidden
           onChange={(e) => {
-            const added = [...(e.target.files ?? [])].map((f) => ({ name: f.name, size: fileSize(f.size) }))
+            const added = [...(e.target.files ?? [])].map((f) => ({ name: f.name, size: fileSize(f.size), file: f }))
             set({ attachments: [...draft.attachments, ...added] })
             e.target.value = ''
           }}
@@ -138,12 +158,12 @@ export function Compose({ initial, onClose, onSend }: Props) {
             <button className="btn primary" onClick={() => setAsk(null)}>
               Torna alla mail
             </button>
-            <button className="btn" onClick={() => onSend(draft)}>
+            <button className="btn" onClick={() => void deliver()}>
               Invia lo stesso
             </button>
           </div>
         </Modal>
       )}
-    </section>
+    </fieldset>
   )
 }

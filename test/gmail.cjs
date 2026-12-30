@@ -16,6 +16,38 @@ const MAILS = {
   3: { labels: '"\\\\Inbox"', flags: '', env: env('Modulo da firmare', 'Comune', 'comune'), body: `((${text('PLAIN', 30)}${text('HTML', 30)} "ALTERNATIVE" NIL NIL NIL)${pdf}${exe} "MIXED" NIL NIL NIL)`, parts: { 1.1: 'Città: firmi il modulo', 1.2: '<p>no</p>', 2: PDF.toString('base64'), 3: 'TVo=' } }
 }
 const commands = []
+const sent = []
+
+function serveSmtp(sock) {
+  let buf = '', data = false, mail = null
+  const send = (s) => sock.write(s + '\r\n')
+  sock.on('error', () => {})
+  send('220 finto')
+  sock.on('data', (d) => {
+    buf += d.toString('latin1')
+    for (;;) {
+      if (data) {
+        const end = buf.indexOf('\r\n.\r\n')
+        if (end < 0) return
+        mail.raw = buf.slice(0, end); buf = buf.slice(end + 5); data = false
+        if (mail.to.includes('cade@prova.example')) return sock.destroy()
+        sent.push(mail); setTimeout(() => send('250 ok'), 400)
+        continue
+      }
+      const end = buf.indexOf('\r\n')
+      if (end < 0) return
+      const line = buf.slice(0, end); buf = buf.slice(end + 2)
+      const up = line.toUpperCase()
+      if (up.startsWith('EHLO')) send('250-finto\r\n250 AUTH PLAIN')
+      else if (up.startsWith('AUTH')) send(Buffer.from(line.split(' ')[2], 'base64').toString().endsWith('abcdefghijklmnop') ? '235 ok' : '535 no')
+      else if (up.startsWith('MAIL')) { mail = { to: [] }; send('250 ok') }
+      else if (up.startsWith('RCPT')) { const a = line.match(/<(.*?)>/)[1]; if (a.startsWith('rifiuta')) send('550 no'); else { mail.to.push(a); send('250 ok') } }
+      else if (up === 'DATA') { data = true; send('354 vai') }
+      else if (up === 'QUIT') { send('221 ciao'); sock.end() }
+      else send('250 ok')
+    }
+  })
+}
 
 function serve(sock) {
   let buf = Buffer.alloc(0), line = '', box = []
@@ -96,9 +128,11 @@ function serve(sock) {
   const [bin, appDir] = process.argv.slice(2)
   const server = net.createServer(serve)
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const smtp = net.createServer(serveSmtp)
+  await new Promise((r) => smtp.listen(0, '127.0.0.1', r))
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-test-'))
   const start = async () => {
-    const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_IMAP: String(server.address().port) } })
+    const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_IMAP: String(server.address().port), POSTA_TEST_SMTP: String(smtp.address().port) } })
     const p = await app.firstWindow()
     p.setDefaultTimeout(8000)
     return [app, p]
@@ -118,7 +152,6 @@ function serve(sock) {
     await p.getByLabel('Password per le app').fill('abcd efgh ijkl mnop'); await btn('Collega').click()
     await p.locator('.row').nth(1).waitFor(); assert.equal(await p.locator('.row').count(), 2)
     assert.equal(await p.locator('.new').count(), 1); await p.getByText('Perché no').waitFor(); ok('ricevute vere')
-    assert.equal(await btn('Scrivi').count(), 0)
     await p.locator('.row').first().click(); await p.getByText('Città: firmi il modulo').waitFor()
     await p.screenshot({ path: path.join(shots, 'gmail-2-mail.png') })
     assert.equal(await p.locator('.file').count(), 2); assert.equal(await btn('Elimina').count(), 0); ok('testo e allegati')
@@ -133,6 +166,27 @@ function serve(sock) {
     assert.equal(await app.evaluate(() => globalThis.aperto), undefined); ok('programma non aperto')
     await btn('Apri Modulo.pdf').click(); await p.waitForFunction(() => !document.querySelector('.toast'))
     assert.deepEqual(fs.readFileSync(await app.evaluate(() => globalThis.aperto)), PDF); ok('allegato aperto')
+    await btn('Rispondi').click(); assert.equal(await p.getByLabel('A chi').inputValue(), 'comune@prova.example')
+    await p.getByLabel('Messaggio').fill('Ecco il modulo allegato')
+    const extra = path.join(dir, 'firmato.pdf'); fs.writeFileSync(extra, PDF)
+    await p.locator('input[type=file]').setInputFiles(extra)
+    await btn('Invia').dblclick(); await p.getByText('Mail inviata').waitFor()
+    assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, ['comune@prova.example'])
+    assert.match(sent[0].raw, /^In-Reply-To: <comune@prova>/m); assert.match(sent[0].raw, /^Subject: Re: Modulo da firmare/m)
+    assert.match(sent[0].raw, /^From: io@gmail\.example/m); assert.match(sent[0].raw, /Ecco il modulo allegato/)
+    assert(sent[0].raw.includes('firmato.pdf') && sent[0].raw.includes(PDF.toString('base64'))); ok('risposta spedita una volta sola, con allegato')
+    await btn('Inoltra').click(); await btn('Togli gioco.exe').click(); await p.getByLabel('A chi').fill('giulia@prova.example, zio@prova.example')
+    await btn('Invia').click(); await p.waitForFunction(() => !document.querySelector('.compose'))
+    assert.deepEqual(sent[1].to, ['giulia@prova.example', 'zio@prova.example'])
+    assert(sent[1].raw.includes('Modulo.pdf') && sent[1].raw.includes(PDF.toString('base64')) && !sent[1].raw.includes('gioco.exe')); ok('inoltro a due persone con il documento originale')
+    await btn('Scrivi').click(); await p.getByLabel('A chi').fill('rifiuta@prova.example'); await p.getByLabel('Messaggio').fill('prova importante')
+    await btn('Invia').click(); await p.getByText('l’indirizzo non va bene').waitFor()
+    assert.equal(await p.getByLabel('Messaggio').inputValue(), 'prova importante'); ok('indirizzo rifiutato: il testo resta')
+    await p.screenshot({ path: path.join(shots, 'gmail-3-rifiutata.png') })
+    await p.getByLabel('A chi').fill('cade@prova.example'); await btn('Invia').click(); await p.getByText('Non so se la mail è partita').waitFor(); ok('linea caduta: non dice che è fallita')
+    const big = path.join(dir, 'grande.pdf'); fs.writeFileSync(big, Buffer.alloc(19 * 1024 * 1024))
+    await p.locator('input[type=file]').setInputFiles(big); await btn('Invia').click(); await p.getByText('troppo pesanti').waitFor(); ok('allegati troppo pesanti fermati')
+    assert.equal(sent.length, 2); await btn('Indietro').click(); await btn('Butta via').click()
     await btn('Indietro').click(); await p.locator('.row').nth(1).click(); await p.getByText('Ciao nonno').waitFor()
     assert.equal(await p.locator('.body').innerText(), 'Ciao nonno'); ok('html ridotto a testo')
     await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); assert.equal(await p.locator('.row').count(), 1); ok('archivio')
@@ -150,5 +204,5 @@ function serve(sock) {
   } catch (e) {
     await p.screenshot({ path: path.join(shots, 'gmail-errore.png') }).catch(() => {})
     console.log('FALLITO', e.message, '\n', commands.map((c) => c.replace(/^LOGIN.*/i, 'LOGIN …')).slice(-25).join('\n ')); process.exitCode = 1
-  } finally { await app.close().catch(() => {}); server.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
+  } finally { await app.close().catch(() => {}); server.close(); smtp.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
 })()

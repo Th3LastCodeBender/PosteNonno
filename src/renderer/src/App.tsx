@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { call } from './api'
+import { call, outgoing, textOf } from './api'
 import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
 import { Connect } from './components/Connect'
@@ -233,7 +233,14 @@ export function App() {
   const withPrefix = (prefix: string, subject: string) =>
     subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`
 
-  const send = (d: Draft) => {
+  const send = async (d: Draft) => {
+    if (account) {
+      await call(window.posta.send(await outgoing(d)))
+      setDraft(null)
+      setToast({ text: 'Mail inviata' })
+      setTick((n) => n + 1)
+      return
+    }
     setMails((all) => [
       {
         id: crypto.randomUUID(),
@@ -243,7 +250,7 @@ export function App() {
         address: MY_ADDRESS,
         to: d.to.trim(),
         subject: d.subject.trim() || '(senza oggetto)',
-        body: d.quote ? `${d.body}\n\n${d.quote}` : d.body,
+        body: textOf(d),
         date: new Date().toISOString(),
         unread: false,
         attachments: d.attachments
@@ -299,9 +306,10 @@ export function App() {
         onReply={() =>
           setDraft({
             ...EMPTY_DRAFT,
-            to: open.address === MY_ADDRESS ? open.to : open.address,
+            to: open.address === (account ?? MY_ADDRESS) ? open.to : (open.replyTo ?? open.address),
             subject: withPrefix('Re:', open.subject),
-            quote: quoteOf(open)
+            quote: quoteOf(open),
+            replyId: open.id
           })
         }
         onForward={() =>
@@ -309,7 +317,7 @@ export function App() {
             ...EMPTY_DRAFT,
             subject: withPrefix('I:', open.subject),
             quote: quoteOf(open),
-            attachments: open.attachments
+            attachments: open.attachments.map((a) => ({ ...a, mailId: open.id }))
           })
         }
         onArchive={() => archiveIn(open.id, null)}
@@ -323,7 +331,7 @@ export function App() {
           move(open, to, category?.id ?? null, `Rimessa in ${FOLDER_NAMES[to]}`)
         }}
         onFile={(file, action) => void onFile(open, file, action)}
-        readOnly={account !== null}
+        fixed={account !== null}
       />
     )
   } else {
@@ -421,7 +429,6 @@ export function App() {
         textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
-        canWrite={!account}
         onOpen={goTo}
         onWrite={() => setDraft(EMPTY_DRAFT)}
         onTextSize={setTextSize}
@@ -430,12 +437,12 @@ export function App() {
         {account ? (
           <div className="demo">
             <span>
-              Casella: <strong>{account}</strong>. Per ora si può solo leggere.
+              Casella: <strong>{account}</strong>. Archiviare ed eliminare arriveranno presto.
             </span>
             <button className="btn" disabled={loading} onClick={() => setTick((n) => n + 1)}>
               {loading ? 'Aggiorno…' : 'Aggiorna'}
             </button>
-            <button className="btn" onClick={() => setDialog({ kind: 'disconnect' })}>
+            <button className="btn" disabled={draft !== null} onClick={() => setDialog({ kind: 'disconnect' })}>
               Scollega
             </button>
           </div>

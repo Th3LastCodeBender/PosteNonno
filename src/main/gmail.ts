@@ -5,7 +5,7 @@ import type { Readable } from 'node:stream'
 import type { Attachment, Folder, Mail } from '../renderer/src/types'
 import type { Account } from './account'
 
-// Tappa 2: sola lettura. Le cartelle si aprono sempre con readOnly, quindi sul server non cambia niente.
+// Archivio e cestino arrivano nella tappa 4: per ora le cartelle si aprono sempre con readOnly, quindi leggere non cambia niente sul server.
 
 const LIMIT = 100
 const MAX_TEXT = 2 * 1024 * 1024
@@ -146,6 +146,7 @@ function toMail(folder: Folder, m: FetchMessageObject): Mail {
     categoryId: null,
     from: from?.name || from?.address || 'Mittente sconosciuto',
     address: from?.address ?? '',
+    replyTo: m.envelope?.replyTo?.map((a) => a.address).filter(Boolean).join(', ') || undefined,
     to: (m.envelope?.to ?? []).map((a) => a.address ?? a.name ?? '').join(', '),
     subject: m.envelope?.subject || '(senza oggetto)',
     body: '',
@@ -212,6 +213,16 @@ export function download(folder: Folder, uid: number, part: string, save: (conte
     const { content } = await c.download(String(uid), part, { uid: true })
     if (!content) throw new Error('Questo documento non c’è più.')
     await save(content)
+  })
+}
+
+/** Serve a chi riceve: la risposta compare sotto la mail originale. */
+export function thread(folder: Folder, uid: number): Promise<{ messageId: string; references: string[] } | null> {
+  return inFolder(folder, async (c) => {
+    const m = await c.fetchOne(String(uid), { uid: true, envelope: true, headers: ['references'] }, { uid: true })
+    const messageId = m ? m.envelope?.messageId : undefined
+    if (!m || !messageId) return null
+    return { messageId, references: m.headers?.toString('latin1').match(/<[^<>\s]+>/g) ?? [] }
   })
 }
 

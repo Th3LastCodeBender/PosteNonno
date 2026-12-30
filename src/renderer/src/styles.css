@@ -115,6 +115,8 @@ main > * { max-width: 62rem; }
 .switch button { min-height: 2.4rem; padding: 0 1.2rem; border: 0; border-radius: 0.6rem; background: none; }
 .switch button[aria-pressed='true'] { background: #fff; font-weight: 650; }
 
+.compose { min-width: 0; margin: 0; padding: 0; border: 0; }
+.failure { margin: 1rem 0 -1rem; }
 label { display: block; margin-bottom: 1rem; font-weight: 600; }
 label input, label textarea { display: block; width: 100%; margin-top: 0.3rem; padding: 0.6rem 0.8rem; border: 1px solid #a9ada4; border-radius: 0.6rem; background: #fff; font-weight: 400; }
 label input { min-height: 2.8rem; }
