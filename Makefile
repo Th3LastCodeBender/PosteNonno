@@ -26,6 +26,7 @@ installer: $(DEPS)
 test: $(DEPS)
 	npm run build
 	npm run test:ui -- $(ELECTRON) .
+	npm run test:gmail -- $(ELECTRON) .
 
 # Scarica le dipendenze solo la prima volta o quando cambiano.
 $(DEPS): package-lock.json

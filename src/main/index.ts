@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
+import { setupIpc } from './ipc'
 import { setupMenu } from './menu'
 
 let win: BrowserWindow | null = null
@@ -13,7 +14,12 @@ function createWindow(): void {
     show: false,
     title: 'Posta',
     backgroundColor: '#f6f4ee',
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
   })
 
   win.once('ready-to-show', () => {
@@ -62,6 +68,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     app.setAppUserModelId('it.posta.app')
     setupMenu(app.isPackaged)
+    setupIpc()
     createWindow()
     // Mac: clic sull'icona nel Dock dopo aver chiuso la finestra.
     app.on('activate', () => {

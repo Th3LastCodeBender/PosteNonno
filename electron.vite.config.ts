@@ -6,6 +6,7 @@ const CSP =
 
 export default defineConfig({
   main: {},
+  preload: {},
   renderer: {
     plugins: [
       react(),

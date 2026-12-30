@@ -59,7 +59,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 main { background: var(--card); border-left: 1px solid var(--line); padding: 1rem max(2rem, calc((100% - 62rem) / 2)) 6rem; overflow-y: auto; }
 main > * { max-width: 62rem; }
-.demo { margin: 0 0 1rem; padding: 0.4rem 0.8rem; border-radius: 0.5rem; background: #fbedc8; font-size: 0.85rem; }
+.demo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; padding: 0.4rem 0.8rem; border-radius: 0.5rem; background: #fbedc8; font-size: 0.85rem; }
+
+.demo span { flex: 1; min-width: 12rem; overflow-wrap: anywhere; }
+.demo .btn { min-height: 2.2rem; }
+.problem { margin-top: 0; }
+.connect { margin-top: 1.25rem; }
 
 .search { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.5rem; padding: 0.3rem 0.4rem 0.3rem 1rem; border: 1px solid #a9ada4; border-radius: 0.8rem; background: #fff; }
 .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }

@@ -17,10 +17,19 @@ Senza make:
 Senza un Mac: su GitHub, Actions > "Installer Mac" > Run workflow.
 I file .dmg: arm64 per i Mac con chip Apple (M1 e successivi), x64 per quelli Intel.
 
+## Collegare Gmail
+
+1. Attiva la verifica in due passaggi sull'account Google.
+2. Nell'app: "Collega Gmail" > "Apri la pagina di Google", crea una password per le app.
+3. Inserisci indirizzo e password per le app (non quella solita).
+
+Per ora la casella si apre in sola lettura: l'app non segna, sposta o cancella niente su Gmail.
+La password resta sul computer, cifrata dal sistema.
+
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer
-2. Lettura: Yahoo e Gmail (IMAP), allegati, indice di ricerca
+2. Lettura: Gmail (fatto: IMAP, allegati, ricerca), poi Yahoo
 3. Scrittura: invio (SMTP), risposte, controlli
 4. Archivio: categorie salvate come cartelle sul server, copia locale
 5. Scanner: PDF, poi OCR

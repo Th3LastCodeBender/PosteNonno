@@ -1,5 +1,5 @@
 import { longDate } from '../format'
-import type { Category, Mail } from '../types'
+import type { Attachment, Category, Mail } from '../types'
 import { Icon } from './Icon'
 
 interface Props {
@@ -12,8 +12,12 @@ interface Props {
   onPickCategory: () => void
   onTrash: () => void
   onRestore: () => void
-  onFile: () => void
+  onFile: (file: Attachment, action: FileAction) => void
+  /** Posta vera: per ora si legge soltanto. */
+  readOnly: boolean
 }
+
+export type FileAction = 'open' | 'save'
 
 export function MailView(p: Props) {
   const { mail, category } = p
@@ -26,22 +30,22 @@ export function MailView(p: Props) {
           <Icon name="back" /> Indietro
         </button>
         <span className="spacer" />
-        {(removed || mail.folder === 'archive') && (
+        {!p.readOnly && (removed || mail.folder === 'archive') && (
           <button className="btn" onClick={p.onRestore}>
             <Icon name="inbox" /> Rimetti a posto
           </button>
         )}
-        {!removed && mail.folder !== 'archive' && (
+        {!p.readOnly && !removed && mail.folder !== 'archive' && (
           <button className="btn" onClick={p.onArchive}>
             <Icon name="archive" /> Archivia
           </button>
         )}
-        {!removed && (
+        {!p.readOnly && !removed && (
           <button className="btn" onClick={p.onPickCategory}>
             <Icon name="folder" /> {mail.folder === 'archive' ? 'Categoria' : 'Archivia in…'}
           </button>
         )}
-        {mail.folder !== 'trash' && (
+        {!p.readOnly && mail.folder !== 'trash' && (
           <button className="btn danger" onClick={p.onTrash}>
             <Icon name="trash" /> Elimina
           </button>
@@ -64,15 +68,15 @@ export function MailView(p: Props) {
 
       {mail.attachments.length > 0 && (
         <ul className="files" aria-label="Documenti allegati">
-          {mail.attachments.map((file) => (
-            <FileRow key={file.name} name={file.name} detail={file.size} onFile={p.onFile} />
+          {mail.attachments.map((file, i) => (
+            <FileRow key={i} name={file.name} detail={file.size} onFile={(action) => p.onFile(file, action)} />
           ))}
         </ul>
       )}
 
-      <div className="body">{mail.body}</div>
+      <div className="body">{mail.loaded === false ? 'Carico la mail…' : mail.body}</div>
 
-      {mail.folder !== 'spam' && (
+      {!p.readOnly && mail.folder !== 'spam' && (
         <div className="answer">
           <button className="btn primary" onClick={p.onReply}>
             <Icon name="reply" /> Rispondi
@@ -86,7 +90,13 @@ export function MailView(p: Props) {
   )
 }
 
-export function FileRow({ name, detail, onFile }: { name: string; detail: string; onFile: () => void }) {
+interface FileRowProps {
+  name: string
+  detail: string
+  onFile: (action: FileAction) => void
+}
+
+export function FileRow({ name, detail, onFile }: FileRowProps) {
   return (
     <li className="file">
       <Icon name="file" />
@@ -94,10 +104,10 @@ export function FileRow({ name, detail, onFile }: { name: string; detail: string
         <strong>{name}</strong>
         <small>{detail}</small>
       </span>
-      <button className="btn" onClick={onFile} aria-label={`Apri ${name}`}>
+      <button className="btn" onClick={() => onFile('open')} aria-label={`Apri ${name}`}>
         Apri
       </button>
-      <button className="btn" onClick={onFile} aria-label={`Salva ${name}`}>
+      <button className="btn" onClick={() => onFile('save')} aria-label={`Salva ${name}`}>
         Salva
       </button>
     </li>

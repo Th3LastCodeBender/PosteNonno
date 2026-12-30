@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { call } from './api'
 import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
+import { Connect } from './components/Connect'
 import { Icon } from './components/Icon'
 import { MailList } from './components/MailList'
-import { FileRow, MailView } from './components/MailView'
+import { FileRow, MailView, type FileAction } from './components/MailView'
 import { Modal } from './components/Modal'
 import { Sidebar, TEXT_SIZES } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, type Category, type Draft, type Folder, type Mail } from './types'
+import { FOLDER_NAMES, type Attachment, type Category, type Draft, type Folder, type Mail } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -38,6 +40,8 @@ type Dialog =
   | { kind: 'pick'; mailId: string }
   | { kind: 'name'; category: Category | null; mailId?: string }
   | { kind: 'delete'; category: Category }
+  | { kind: 'connect' }
+  | { kind: 'disconnect' }
 
 interface Toast {
   text: string
@@ -45,6 +49,14 @@ interface Toast {
 }
 
 const NO_CATEGORY = 'nessuna'
+const REFRESH = 2 * 60_000
+
+/** Aggiorna l'elenco senza riscaricare i testi già letti. */
+const refreshed = (old: Mail[], fresh: Mail[]) =>
+  fresh.map((m) => {
+    const known = old.find((o) => o.id === m.id)
+    return known?.loaded ? { ...m, body: known.body, loaded: true, unread: false } : m
+  })
 
 export function App() {
   const [mails, setMails] = useState<Mail[]>(mockMails)
@@ -58,6 +70,12 @@ export function App() {
   const [showFiles, setShowFiles] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
+  // Posta vera: undefined finché non si sa se c'è una casella collegata, null con le mail finte.
+  const [account, setAccount] = useState<string | null | undefined>(undefined)
+  const [found, setFound] = useState<Mail[]>([])
+  const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [tick, setTick] = useState(0)
   // Dove tornare dopo "Rimetti a posto": dall'archivio e, a parte, dal cestino.
   const origin = useRef(new Map<string, Folder>())
   const trashedFrom = useRef(new Map<string, Pick<Mail, 'folder' | 'categoryId'>>())
@@ -72,16 +90,69 @@ export function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const patch = (id: string, change: Partial<Mail>) =>
-    setMails((all) => all.map((m) => (m.id === id ? { ...m, ...change } : m)))
+  const patch = (id: string, change: Partial<Mail>) => {
+    const apply = (all: Mail[]) => all.map((m) => (m.id === id ? { ...m, ...change } : m))
+    setMails(apply)
+    setFound(apply)
+  }
 
-  const open = mails.find((m) => m.id === openId)
-  const searching = query.trim() !== ''
+  const open = mails.find((m) => m.id === openId) ?? found.find((m) => m.id === openId)
+  const search = query.trim()
+  const searching = search !== ''
+
+  const enter = (email: string) => {
+    setMails([])
+    setFound([])
+    goTo('inbox')
+    setDialog(null)
+    setToast(null)
+    setAccount(email)
+  }
+
+  useEffect(() => {
+    call(window.posta.account())
+      .then((email) => (email ? enter(email) : setAccount(null)))
+      .catch(() => setAccount(null))
+  }, [])
+
+  useEffect(() => {
+    if (!account) return
+    const timer = setInterval(() => setTick((n) => n + 1), REFRESH)
+    return () => clearInterval(timer)
+  }, [account])
+
+  useEffect(() => {
+    if (!account) return
+    let stale = false
+    setLoading(true)
+    setProblem('')
+    const load = async () => {
+      try {
+        if (search) {
+          const list = await call(window.posta.search(search))
+          if (!stale) setFound((old) => refreshed(old, list))
+        } else {
+          const list = await call(window.posta.list(folder))
+          if (!stale) setMails((old) => [...old.filter((m) => m.folder !== folder), ...refreshed(old, list)])
+        }
+      } catch (e) {
+        if (!stale) setProblem((e as Error).message)
+      }
+      if (!stale) setLoading(false)
+    }
+    // Nella ricerca aspetta che abbia finito di scrivere.
+    const timer = setTimeout(() => void load(), search ? 600 : 0)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [account, folder, search, tick])
 
   const words = normalize(query).split(/\s+/).filter(Boolean)
-  const visible = mails
+  const visible = (account && searching ? found : mails)
     .filter((m) => {
       if (searching) {
+        if (account) return true
         if (m.folder === 'spam' || m.folder === 'trash') return false
         const text = normalize(
           [m.from, m.address, m.to, m.subject, m.body, ...m.attachments.map((a) => a.name)].join(' ')
@@ -105,6 +176,13 @@ export function App() {
   const openMail = (mail: Mail) => {
     patch(mail.id, { unread: false })
     setOpenId(mail.id)
+    if (mail.loaded !== false) return
+    call(window.posta.read(mail.id))
+      .then((body) => patch(mail.id, { body, loaded: true }))
+      .catch((e: Error) => {
+        setOpenId(null)
+        setProblem(e.message)
+      })
   }
 
   const move = (mail: Mail, to: Folder, categoryId: string | null, text: string) => {
@@ -176,7 +254,37 @@ export function App() {
     setToast({ text: 'Prova riuscita. La mail non è stata spedita davvero.' })
   }
 
-  const fileNotReady = () => setToast({ text: 'Questo è un documento finto: si aprirà quando colleghiamo la posta vera.' })
+  const onFile = async (mail: Mail, file: Attachment, action: FileAction) => {
+    if (!file.part) {
+      setToast({ text: 'Questo è un documento finto: per quelli veri collega Gmail.' })
+      return
+    }
+    setToast({ text: 'Scarico il documento…' })
+    try {
+      if (action === 'open') {
+        await call(window.posta.openFile(mail.id, file.part, file.name))
+        setToast(null)
+      } else {
+        const saved = await call(window.posta.saveFile(mail.id, file.part, file.name))
+        setToast(saved ? { text: 'Documento salvato' } : null)
+      }
+    } catch (e) {
+      setToast({ text: (e as Error).message })
+    }
+  }
+
+  const disconnect = async () => {
+    await call(window.posta.disconnect()).catch(() => undefined)
+    setMails(mockMails)
+    setFound([])
+    setProblem('')
+    setLoading(false)
+    goTo('inbox')
+    setDialog(null)
+    setAccount(null)
+  }
+
+  if (account === undefined) return null
   const activeCategory = categories.find((c) => c.id === filter)
 
   let content
@@ -214,7 +322,8 @@ export function App() {
           const category = categories.find((c) => c.id === before?.categoryId)
           move(open, to, category?.id ?? null, `Rimessa in ${FOLDER_NAMES[to]}`)
         }}
-        onFile={fileNotReady}
+        onFile={(file, action) => void onFile(open, file, action)}
+        readOnly={account !== null}
       />
     )
   } else {
@@ -224,7 +333,7 @@ export function App() {
         <h1>{searching ? 'Risultati della ricerca' : FOLDER_NAMES[folder]}</h1>
         {folder === 'archive' && !searching && (
           <>
-            <div className="chips" role="group" aria-label="Categorie">
+            {!account && <div className="chips" role="group" aria-label="Categorie">
               <button className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>
                 Tutto
               </button>
@@ -245,7 +354,7 @@ export function App() {
               <button className="chip add" onClick={() => setDialog({ kind: 'name', category: null })}>
                 <Icon name="plus" /> Nuova categoria
               </button>
-            </div>
+            </div>}
             <div className="toolbar">
               <div className="switch" role="group" aria-label="Cosa mostrare">
                 <button aria-pressed={!showFiles} onClick={() => setShowFiles(false)}>
@@ -272,7 +381,9 @@ export function App() {
             </div>
           </>
         )}
-        {folder === 'archive' && showFiles && !searching ? (
+        {loading && (searching || visible.length === 0) ? (
+          <p className="empty">{searching ? 'Cerco…' : 'Carico la posta…'}</p>
+        ) : problem && visible.length === 0 ? null : folder === 'archive' && showFiles && !searching ? (
           files.length > 0 ? (
             <ul className="files">
               {files.map(({ file, m, key }) => (
@@ -280,7 +391,7 @@ export function App() {
                   key={key}
                   name={file.name}
                   detail={`${m.from} · ${shortDate(m.date)} · ${file.size}`}
-                  onFile={fileNotReady}
+                  onFile={(action) => void onFile(m, file, action)}
                 />
               ))}
             </ul>
@@ -295,6 +406,9 @@ export function App() {
             onOpen={openMail}
           />
         )}
+        {account && visible.length >= 100 && (
+          <p className="empty">Qui ci sono le ultime 100. Per trovare le altre usa Cerca.</p>
+        )}
       </>
     )
   }
@@ -307,12 +421,39 @@ export function App() {
         textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
+        canWrite={!account}
         onOpen={goTo}
         onWrite={() => setDraft(EMPTY_DRAFT)}
         onTextSize={setTextSize}
       />
       <main>
-        <p className="demo">Versione di prova: le mail sono finte e niente viene spedito.</p>
+        {account ? (
+          <div className="demo">
+            <span>
+              Casella: <strong>{account}</strong>. Per ora si può solo leggere.
+            </span>
+            <button className="btn" disabled={loading} onClick={() => setTick((n) => n + 1)}>
+              {loading ? 'Aggiorno…' : 'Aggiorna'}
+            </button>
+            <button className="btn" onClick={() => setDialog({ kind: 'disconnect' })}>
+              Scollega
+            </button>
+          </div>
+        ) : (
+          <div className="demo">
+            <span>Versione di prova: le mail sono finte e niente viene spedito.</span>
+            {!draft && (
+              <button className="btn" onClick={() => setDialog({ kind: 'connect' })}>
+                Collega Gmail
+              </button>
+            )}
+          </div>
+        )}
+        {problem && (
+          <p className="error problem" role="alert">
+            {problem}
+          </p>
+        )}
         {!draft && !open && (
           <div className="search">
             <Icon name="search" />
@@ -340,6 +481,20 @@ export function App() {
         </div>
       )}
 
+      {dialog?.kind === 'connect' && <Connect onDone={enter} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'disconnect' && (
+        <Modal title="Scollegare la casella?" onClose={() => setDialog(null)}>
+          <p>Le mail restano su Gmail. Per rileggerle qui servirà di nuovo la password per le app.</p>
+          <div className="modal-buttons">
+            <button className="btn primary" onClick={() => setDialog(null)}>
+              No, lasciala
+            </button>
+            <button className="btn danger" onClick={() => void disconnect()}>
+              Scollega casella
+            </button>
+          </div>
+        </Modal>
+      )}
       {dialog?.kind === 'pick' && (
         <PickCategory
           categories={categories}
