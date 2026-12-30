@@ -23,14 +23,16 @@ I file .dmg: arm64 per i Mac con chip Apple (M1 e successivi), x64 per quelli In
 2. Nell'app: "Collega Gmail" > "Apri la pagina di Google", crea una password per le app.
 3. Inserisci indirizzo e password per le app (non quella solita).
 
-L'app legge e spedisce. Per ora non segna, sposta o cancella le mail che ci sono su Gmail.
-La password resta sul computer, cifrata dal sistema.
+Quello che si fa nell'app succede anche su Gmail: le mail aperte risultano lette, "Archivia" le toglie
+da Posta in arrivo, le categorie sono etichette, "Elimina" sposta nel cestino. Niente viene cancellato
+per sempre dall'app; Gmail svuota da solo il cestino dopo 30 giorni.
+La password e la copia locale delle mail restano sul computer, cifrate dal sistema.
 
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer
 2. Lettura: Gmail (fatto: IMAP, allegati, ricerca), poi Yahoo
 3. Scrittura: invio (SMTP), risposte, controlli (fatto)
-4. Archivio: categorie salvate come cartelle sul server, copia locale
+4. Archivio: categorie salvate come etichette su Gmail, copia locale (fatto)
 5. Scanner: PDF, poi OCR
 6. Consegna: notifiche, aggiornamenti, prova dal vivo

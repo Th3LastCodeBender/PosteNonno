@@ -6,7 +6,7 @@ import { Modal } from './Modal'
 
 interface PickProps {
   categories: Category[]
-  current: string | null
+  current: string[]
   onPick: (id: string | null) => void
   onNew: () => void
   onClose: () => void
@@ -17,11 +17,11 @@ export function PickCategory({ categories, current, onPick, onNew, onClose }: Pi
     <Modal title="In quale categoria?" onClose={onClose}>
       <div className="choices">
         {categories.map((c) => (
-          <button key={c.id} className="btn" aria-pressed={current === c.id} onClick={() => onPick(c.id)}>
+          <button key={c.id} className="btn" aria-pressed={current.includes(c.id)} onClick={() => onPick(c.id)}>
             <i className="dot" style={{ background: c.color }} /> {c.name}
           </button>
         ))}
-        <button className="btn" aria-pressed={current === null} onClick={() => onPick(null)}>
+        <button className="btn" aria-pressed={current.length === 0} onClick={() => onPick(null)}>
           Senza categoria
         </button>
         <button className="btn" onClick={onNew}>

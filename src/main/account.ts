@@ -5,6 +5,8 @@ import { join } from 'node:path'
 export interface Account {
   email: string
   password: string
+  /** Nome che vede chi riceve. */
+  name?: string
 }
 
 const file = () => join(app.getPath('userData'), 'casella.bin')

@@ -15,7 +15,7 @@ export function MailList({ mails, categories, emptyText, onOpen }: Props) {
   return (
     <ul className="list">
       {mails.map((mail) => {
-        const category = categories.find((c) => c.id === mail.categoryId)
+        const own = categories.filter((c) => mail.categoryIds.includes(c.id))
         return (
           <li key={mail.id}>
             <button className={mail.unread ? 'row unread' : 'row'} onClick={() => onOpen(mail)}>
@@ -25,7 +25,7 @@ export function MailList({ mails, categories, emptyText, onOpen }: Props) {
                 <time dateTime={mail.date}>{shortDate(mail.date)}</time>
               </span>
               <span className="subject">{mail.subject}</span>
-              {(mail.attachments.length > 0 || category) && (
+              {(mail.attachments.length > 0 || own.length > 0) && (
                 <span className="row-tags">
                   {mail.attachments.length > 0 && (
                     <span className="tag">
@@ -33,12 +33,12 @@ export function MailList({ mails, categories, emptyText, onOpen }: Props) {
                       {mail.attachments.length === 1 ? '1 documento' : `${mail.attachments.length} documenti`}
                     </span>
                   )}
-                  {category && (
-                    <span className="tag">
+                  {own.map((category) => (
+                    <span className="tag" key={category.id}>
                       <i className="dot" style={{ background: category.color }} />
                       {category.name}
                     </span>
-                  )}
+                  ))}
                 </span>
               )}
             </button>

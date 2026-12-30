@@ -82,7 +82,7 @@ const seeds: Seed[] = [
 export const mockMails: Mail[] = seeds.map((seed, i) => ({
   id: `finta-${i}`,
   folder: 'inbox',
-  categoryId: null,
+  categoryIds: [],
   to: ME,
   unread: false,
   attachments: [],

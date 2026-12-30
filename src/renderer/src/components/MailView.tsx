@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 
 interface Props {
   mail: Mail
-  category: Category | undefined
+  categories: Category[]
   onBack: () => void
   onReply: () => void
   onForward: () => void
@@ -13,14 +13,14 @@ interface Props {
   onTrash: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
-  /** Posta vera: per ora non si può spostare. */
-  fixed: boolean
+  /** Le mail inviate di Gmail sono già archiviate: si può solo scegliere una categoria. */
+  canArchive: boolean
 }
 
 export type FileAction = 'open' | 'save'
 
 export function MailView(p: Props) {
-  const { mail, category } = p
+  const { mail, categories } = p
   const removed = mail.folder === 'trash' || mail.folder === 'spam'
 
   return (
@@ -30,22 +30,22 @@ export function MailView(p: Props) {
           <Icon name="back" /> Indietro
         </button>
         <span className="spacer" />
-        {!p.fixed && (removed || mail.folder === 'archive') && (
+        {(removed || mail.folder === 'archive') && (
           <button className="btn" onClick={p.onRestore}>
             <Icon name="inbox" /> Rimetti a posto
           </button>
         )}
-        {!p.fixed && !removed && mail.folder !== 'archive' && (
+        {p.canArchive && !removed && mail.folder !== 'archive' && (
           <button className="btn" onClick={p.onArchive}>
             <Icon name="archive" /> Archivia
           </button>
         )}
-        {!p.fixed && !removed && (
+        {!removed && (
           <button className="btn" onClick={p.onPickCategory}>
             <Icon name="folder" /> {mail.folder === 'archive' ? 'Categoria' : 'Archivia in…'}
           </button>
         )}
-        {!p.fixed && mail.folder !== 'trash' && (
+        {mail.folder !== 'trash' && (
           <button className="btn danger" onClick={p.onTrash}>
             <Icon name="trash" /> Elimina
           </button>
@@ -58,12 +58,12 @@ export function MailView(p: Props) {
         <br />
         {mail.folder === 'sent' && <>A: {mail.to} · </>}
         {longDate(mail.date)}
-        {category && (
-          <>
+        {categories.map((category) => (
+          <span key={category.id}>
             {' · '}
             <i className="dot" style={{ background: category.color }} /> {category.name}
-          </>
-        )}
+          </span>
+        ))}
       </p>
 
       {mail.attachments.length > 0 && (

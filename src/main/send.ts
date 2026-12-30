@@ -51,7 +51,7 @@ export async function send(account: Account, letter: Letter): Promise<void> {
     let rejected: unknown[]
     try {
       const info = await transport.sendMail({
-        from: account.email,
+        from: account.name ? { name: account.name, address: account.email } : account.email,
         to: letter.to,
         subject: letter.subject,
         text: letter.text,

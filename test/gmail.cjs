@@ -16,6 +16,22 @@ const MAILS = {
   3: { labels: '"\\\\Inbox"', flags: '', env: env('Modulo da firmare', 'Comune', 'comune'), body: `((${text('PLAIN', 30)}${text('HTML', 30)} "ALTERNATIVE" NIL NIL NIL)${pdf}${exe} "MIXED" NIL NIL NIL)`, parts: { 1.1: 'Città: firmi il modulo', 1.2: '<p>no</p>', 2: PDF.toString('base64'), 3: 'TVo=' } }
 }
 const commands = []
+// Stato del finto Gmail: ogni mail ha un posto, delle etichette e un codice.
+const LABELS = new Set(['Vacanze'])
+for (const [id, m] of Object.entries(MAILS)) Object.assign(m, { gid: '180000000000000000' + id, place: 'all', labels: new Set(m.labels ? ['\\Inbox'] : []), seen: m.flags !== '' })
+const inBox = (path) => Object.keys(MAILS).map(Number).filter((id) => {
+  const m = MAILS[id]
+  if (path.includes('Cestino')) return m.place === 'trash'
+  if (path.includes('Spam')) return m.place === 'spam'
+  if (m.place !== 'all') return false
+  if (path === 'INBOX') return m.labels.has('\\Inbox')
+  return path.includes('Tutti') || (!path.startsWith('[Gmail]') && m.labels.has(path))
+})
+// I nomi viaggiano in UTF-7 modificato: qui basta la "è".
+const unq = (t) => (t.startsWith('"') ? JSON.parse(t) : t).replace(/&AOg-/g, 'è')
+const enc = (t) => t.replace(/è/g, '&AOg-')
+const words = (t) => t.match(/"(?:[^"\\]|\\.)*"|[^\s()]+/g) ?? []
+let refuse = false
 const sent = []
 
 function serveSmtp(sock) {
@@ -50,10 +66,10 @@ function serveSmtp(sock) {
 }
 
 function serve(sock) {
-  let buf = Buffer.alloc(0), line = '', box = []
+  let buf = Buffer.alloc(0), line = '', box = [], path = ''
   const send = (s) => sock.write(s + '\r\n')
   sock.on('error', () => {})
-  send('* OK [CAPABILITY IMAP4rev1 X-GM-EXT-1 SPECIAL-USE] finto Gmail')
+  send('* OK [CAPABILITY IMAP4rev1 X-GM-EXT-1 SPECIAL-USE MOVE UNSELECT] finto Gmail')
   sock.on('data', (d) => {
     buf = Buffer.concat([buf, d])
     for (;;) {
@@ -80,18 +96,44 @@ function serve(sock) {
     commands.push(rest)
     const up = rest.toUpperCase(), done = (s = 'OK fatto') => send(`${tag} ${s}`)
     if (up.startsWith('LOGIN')) return rest.includes('abcdefghijklmnop') ? done() : done('NO [AUTHENTICATIONFAILED] Invalid credentials')
-    if (up.startsWith('CAPABILITY')) send('* CAPABILITY IMAP4rev1 X-GM-EXT-1 SPECIAL-USE')
+    if (up.startsWith('CAPABILITY')) send('* CAPABILITY IMAP4rev1 X-GM-EXT-1 SPECIAL-USE MOVE UNSELECT')
     if (up.startsWith('NAMESPACE')) send('* NAMESPACE (("" "/")) NIL NIL')
     if (up === 'LIST "" ""') send('* LIST (\\Noselect) "/" ""')
     else if (up.startsWith('LIST')) for (const [p, u] of Object.entries(PATHS)) send(`* LIST (${u === 'INBOX' ? '\\HasNoChildren' : u}) "/" "${p}"`)
+    if (up.startsWith('LIST') && up !== 'LIST "" ""') for (const l of LABELS) send(`* LIST (\\HasNoChildren) "/" "${enc(l)}"`)
     if (up.startsWith('LSUB')) for (const p of Object.keys(PATHS)) send(`* LSUB () "/" "${p}"`)
     if (up.startsWith('EXAMINE') || up.startsWith('SELECT')) {
-      box = up.includes('INBOX') ? [2, 3] : rest.includes('Tutti') ? [1, 2, 3] : []
+      path = unq(words(rest)[1]); box = inBox(path)
       send(`* ${box.length} EXISTS`); send('* FLAGS (\\Seen)'); send('* OK [UIDVALIDITY 1] ok'); send('* OK [UIDNEXT 9] ok')
-      return done('OK [READ-ONLY] fatto')
+      return done('OK fatto')
+    }
+    if (up.startsWith('NOOP')) { box = inBox(path); send(`* ${box.length} EXISTS`) }
+    if (up.startsWith('CREATE')) LABELS.add(unq(words(rest)[1]))
+    if (up.startsWith('DELETE')) { const l = unq(words(rest)[1]); LABELS.delete(l); for (const m of Object.values(MAILS)) m.labels.delete(l) }
+    if (up.startsWith('RENAME')) { const [, a, b] = words(rest).map(unq); LABELS.delete(a); LABELS.add(b); for (const m of Object.values(MAILS)) if (m.labels.delete(a)) m.labels.add(b) }
+    if (up.startsWith('UID STORE') || up.startsWith('UID MOVE')) {
+      if (refuse) return done('NO rifiutato')
+      const [, verb, uid, what, ...rest2] = words(rest)
+      const m = MAILS[uid]
+      if (!m || !box.includes(Number(uid))) return done('NO non trovata')
+      if (verb.toUpperCase() === 'STORE') {
+        const list = rest2.map(unq)
+        if (/FLAGS/i.test(what)) m.seen ||= list.includes('\\Seen')
+        else for (const l of list) what[0] === '+' ? m.labels.add(l) : m.labels.delete(l)
+      } else {
+        const to = unq(what)
+        // Caso peggiore: nel cestino si perdono tutte le etichette.
+        if (to.includes('Cestino')) { m.place = 'trash'; m.labels.clear() } else if (to === 'INBOX') { m.place = 'all'; m.labels.add('\\Inbox') }
+        send(`* ${box.indexOf(Number(uid)) + 1} EXPUNGE`); box = inBox(path)
+      }
     }
     if (/^(UID )?SEARCH/.test(up)) {
-      const uids = up.includes('-IN:INBOX') ? [1] : up.includes('BOLLETTA') ? [1] : up.includes('FIRMARE') ? [3] : []
+      const gid = rest.match(/X-GM-MSGID "?(\d+)/)?.[1]
+      const user = (id) => [...MAILS[id].labels].some((l) => l[0] !== '\\')
+      const uids = inBox(path).filter((id) => gid ? MAILS[id].gid === gid
+        : up.includes('IN:SENT -IN:INBOX') ? false
+        : up.includes('-IN:INBOX') ? !MAILS[id].labels.has('\\Inbox') && !(up.includes('NOUSERLABELS') && user(id))
+        : up.includes('BOLLETTA') && id === 1)
       send(`* SEARCH ${uids.join(' ')}`)
     }
     if (/^(UID )?FETCH/.test(up)) {
@@ -99,10 +141,10 @@ function serve(sock) {
       box.forEach((id, i) => {
         const n = uid ? id : i + 1
         if (!set.split(',').some((r) => { const [a, b = a] = r.split(':'); return n >= Number(a) && (b === '*' || n <= Number(b)) })) return
-        const m = MAILS[id], out = [`UID ${id}`]
-        if (up.includes('FLAGS')) out.push(`FLAGS (${m.flags})`)
+        const m = MAILS[id], out = [`UID ${id}`, `X-GM-MSGID ${m.gid}`]
+        if (up.includes('FLAGS')) out.push(`FLAGS (${m.seen ? '\\Seen' : ''})`)
         if (up.includes('INTERNALDATE')) out.push(`INTERNALDATE "2${id}-Dec-2026 09:00:00 +0100"`)
-        if (up.includes('X-GM-LABELS')) out.push(`X-GM-LABELS (${m.labels})`)
+        if (up.includes('X-GM-LABELS')) out.push(`X-GM-LABELS (${[...m.labels].map((l) => JSON.stringify(enc(l))).join(' ')})`)
         if (up.includes('ENVELOPE')) out.push(`ENVELOPE ${m.env}`)
         if (up.includes('BODYSTRUCTURE')) out.push(`BODYSTRUCTURE ${m.body}`)
         if (up.includes('RFC822.SIZE')) out.push('RFC822.SIZE 500')
@@ -126,13 +168,14 @@ function serve(sock) {
 
 ;(async () => {
   const [bin, appDir] = process.argv.slice(2)
-  const server = net.createServer(serve)
+  const socks = new Set()
+  const server = net.createServer((x) => { socks.add(x); serve(x) })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const smtp = net.createServer(serveSmtp)
   await new Promise((r) => smtp.listen(0, '127.0.0.1', r))
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-test-'))
-  const start = async () => {
-    const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_IMAP: String(server.address().port), POSTA_TEST_SMTP: String(smtp.address().port) } })
+  const start = async (port = server.address().port) => {
+    const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_IMAP: String(port), POSTA_TEST_SMTP: String(smtp.address().port) } })
     const p = await app.firstWindow()
     p.setDefaultTimeout(8000)
     return [app, p]
@@ -149,12 +192,12 @@ function serve(sock) {
     await p.getByLabel('Indirizzo Gmail').fill('io@gmail.example')
     await p.getByLabel('Password per le app').fill('sbagliata'); await btn('Collega').click()
     await p.getByText('Gmail non accetta').waitFor(); ok('password sbagliata spiegata')
-    await p.getByLabel('Password per le app').fill('abcd efgh ijkl mnop'); await btn('Collega').click()
+    await p.getByLabel('Nome e cognome').fill('Nonno Niccolò'); await p.getByLabel('Password per le app').fill('abcd efgh ijkl mnop'); await btn('Collega').click()
     await p.locator('.row').nth(1).waitFor(); assert.equal(await p.locator('.row').count(), 2)
     assert.equal(await p.locator('.new').count(), 1); await p.getByText('Perché no').waitFor(); ok('ricevute vere')
     await p.locator('.row').first().click(); await p.getByText('Città: firmi il modulo').waitFor()
     await p.screenshot({ path: path.join(shots, 'gmail-2-mail.png') })
-    assert.equal(await p.locator('.file').count(), 2); assert.equal(await btn('Elimina').count(), 0); ok('testo e allegati')
+    assert.equal(await p.locator('.file').count(), 2); assert(MAILS[3].seen); ok('testo e allegati, segnata letta su Gmail')
     const target = path.join(dir, 'salvato.pdf')
     await app.evaluate(({ dialog, shell }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
@@ -173,7 +216,7 @@ function serve(sock) {
     await btn('Invia').dblclick(); await p.getByText('Mail inviata').waitFor()
     assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, ['comune@prova.example'])
     assert.match(sent[0].raw, /^In-Reply-To: <comune@prova>/m); assert.match(sent[0].raw, /^Subject: Re: Modulo da firmare/m)
-    assert.match(sent[0].raw, /^From: io@gmail\.example/m); assert.match(sent[0].raw, /Ecco il modulo allegato/)
+    assert.match(sent[0].raw, /^From: =\?UTF-8\?.*<io@gmail\.example>/m); assert.match(sent[0].raw, /Ecco il modulo allegato/)
     assert(sent[0].raw.includes('firmato.pdf') && sent[0].raw.includes(PDF.toString('base64'))); ok('risposta spedita una volta sola, con allegato')
     await btn('Inoltra').click(); await btn('Togli gioco.exe').click(); await p.getByLabel('A chi').fill('giulia@prova.example, zio@prova.example')
     await btn('Invia').click(); await p.waitForFunction(() => !document.querySelector('.compose'))
@@ -189,17 +232,42 @@ function serve(sock) {
     assert.equal(sent.length, 2); await btn('Indietro').click(); await btn('Butta via').click()
     await btn('Indietro').click(); await p.locator('.row').nth(1).click(); await p.getByText('Ciao nonno').waitFor()
     assert.equal(await p.locator('.body').innerText(), 'Ciao nonno'); ok('html ridotto a testo')
-    await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); assert.equal(await p.locator('.row').count(), 1); ok('archivio')
+    const rows = (n) => p.waitForFunction((k) => document.querySelectorAll('.row').length === k, n)
+    const until = async (test) => { for (let i = 0; i < 60; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 100)) } assert.fail('stato di Gmail: ' + test) }
+    const G = MAILS[3], has = (l) => G.labels.has(l)
+    await btn('Archivia').click(); await rows(1); await until(() => !MAILS[2].labels.has('\\Inbox'))
+    await btn('Annulla').click(); await rows(2); await until(() => MAILS[2].labels.has('\\Inbox')); ok('archivia e annulla, anche su Gmail')
+    await p.locator('.row').first().click(); await btn('Archivia in…').click(); await btn('Vacanze').waitFor(); await btn('Nuova categoria').click()
+    await p.getByLabel('Nome').fill('Casa è mia'); await btn('Salva').click(); await p.getByText('Archiviata in Casa è mia').waitFor()
+    await until(() => has('Casa è mia') && !has('\\Inbox')); assert(LABELS.has('Casa è mia')); ok('categoria nuova creata su Gmail')
+    await nav('Archivio'); await rows(2); await btn('Casa è mia').click(); await rows(1)
+    await p.screenshot({ path: path.join(shots, 'gmail-4-archivio.png') })
+    await btn('Vacanze').click(); await p.getByText('Qui non c’è ancora niente').waitFor(); await btn('Senza categoria').click(); await rows(1); ok('filtri per categoria')
+    await btn('Casa è mia').click(); await btn('Cambia nome').click(); await p.getByRole('textbox', { name: 'Nome' }).fill('Casa'); await btn('Salva').click()
+    await btn('Casa').waitFor(); await rows(1); assert(has('Casa') && !LABELS.has('Casa è mia')); ok('categoria rinominata su Gmail')
+    await p.locator('.row').first().click(); await btn('Elimina').click(); await until(() => G.place === 'trash')
+    await nav('Cestino'); await rows(1); await p.locator('.row').first().click(); await btn('Rimetti a posto').click()
+    await p.getByText('Rimessa in Archivio').waitFor(); await until(() => G.place === 'all' && has('Casa') && !has('\\Inbox')); ok('dal cestino torna in archivio con la categoria')
+    refuse = true; await nav('Ricevute'); await rows(1); await p.locator('.row').first().click(); await btn('Elimina').click()
+    await p.getByText('Gmail non ha accettato').waitFor(); await rows(1); assert.equal(MAILS[2].place, 'all'); assert.equal(await p.locator('.toast').count(), 0); refuse = false; ok('rifiuto di Gmail: la mail torna dov’era')
+    await nav('Archivio'); await btn('Casa').click(); await btn('Elimina categoria').click()
+    await p.locator('dialog').getByRole('button', { name: 'Elimina categoria' }).click(); await p.waitForFunction(() => !document.querySelector('dialog'))
+    await until(() => !LABELS.has('Casa')); assert.equal(G.place, 'all'); await rows(2); ok('categoria eliminata, mail salva')
     await nav('Cestino'); await p.getByText('Il cestino è vuoto.').waitFor()
     await p.getByLabel('Cerca').fill('bolletta'); await p.getByText('Vecchia bolletta').waitFor()
     await p.locator('.row').first().click(); await p.getByText('Testo della bolletta').waitFor(); ok('ricerca')
     assert(!fs.readFileSync(path.join(dir, 'casella.bin')).includes('abcdefgh')); ok('password cifrata su disco')
     await app.close(); [app, p] = await start()
-    await p.locator('.row').nth(1).waitFor(); ok('casella ricordata al riavvio')
+    await p.locator('.row').first().waitFor(); ok('casella ricordata al riavvio')
+    await app.close(); assert(!fs.readFileSync(path.join(dir, 'copia.bin')).includes('nonno'))
+    const port = server.address().port; for (const x of socks) x.destroy(); await new Promise((r) => server.close(r))
+    ;[app, p] = await start(port); await p.getByText('Non riesco a collegarmi').waitFor(); await p.locator('.row').first().click()
+    await p.getByText('Ciao nonno').waitFor(); ok('senza internet si legge la copia locale, cifrata su disco')
+    await btn('Indietro').click()
     await btn('Scollega').click(); await btn('Scollega casella').click(); await btn('Collega Gmail').waitFor()
-    assert(!fs.existsSync(path.join(dir, 'casella.bin'))); ok('scollega cancella la password')
-    const writes = commands.filter((c) => /^(UID )?(SELECT|STORE|COPY|MOVE|APPEND|EXPUNGE|CREATE|DELETE|RENAME)\b/i.test(c) || /BODY\[/i.test(c))
-    assert.deepEqual(writes, []); ok('nessuna modifica chiesta al server')
+    assert(!fs.existsSync(path.join(dir, 'casella.bin')) && !fs.existsSync(path.join(dir, 'copia.bin'))); ok('scollega cancella password e copia')
+    const bad = commands.filter((c) => /^(UID )?(EXPUNGE|COPY|APPEND|CLOSE)\b/i.test(c) || /\\Deleted/i.test(c) || /BODY\[/i.test(c) || (/^(UID )?(STORE|MOVE)/i.test(c) && !/^UID (STORE|MOVE) \d+ /i.test(c)))
+    assert.deepEqual(bad, []); ok('una mail alla volta, niente cancellato per sempre')
     console.log('TUTTO OK')
   } catch (e) {
     await p.screenshot({ path: path.join(shots, 'gmail-errore.png') }).catch(() => {})

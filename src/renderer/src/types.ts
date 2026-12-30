@@ -14,7 +14,7 @@ export interface Attachment {
 export interface Mail {
   id: string
   folder: Folder
-  categoryId: string | null
+  categoryIds: string[]
   from: string
   address: string
   /** Dove il mittente vuole le risposte, se diverso. */
@@ -27,6 +27,14 @@ export interface Mail {
   date: string
   unread: boolean
   attachments: Attachment[]
+}
+
+/** Dove sta una mail. */
+export type Place = Pick<Mail, 'folder' | 'categoryIds'>
+
+export interface AccountInfo {
+  email: string
+  name: string
 }
 
 export interface Category {
@@ -56,10 +64,18 @@ export interface Outgoing {
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export interface PostaApi {
-  account: () => Promise<Result<string | null>>
-  connect: (email: string, password: string) => Promise<Result<string>>
+  account: () => Promise<Result<AccountInfo | null>>
+  connect: (email: string, password: string, name: string) => Promise<Result<AccountInfo>>
+  setName: (name: string) => Promise<Result<string>>
   disconnect: () => Promise<Result<void>>
-  list: (folder: Folder) => Promise<Result<Mail[]>>
+  /** category: null tutto, '' senza categoria. */
+  saved: (folder: Folder, category: string | null) => Promise<Result<Mail[]>>
+  list: (folder: Folder, category: string | null) => Promise<Result<Mail[]>>
+  move: (id: string, from: Place, to: Place) => Promise<Result<void>>
+  categories: () => Promise<Result<string[]>>
+  createCategory: (name: string) => Promise<Result<string[]>>
+  renameCategory: (id: string, name: string) => Promise<Result<string[]>>
+  deleteCategory: (id: string) => Promise<Result<string[]>>
   search: (query: string) => Promise<Result<Mail[]>>
   read: (id: string) => Promise<Result<string>>
   send: (mail: Outgoing) => Promise<Result<void>>

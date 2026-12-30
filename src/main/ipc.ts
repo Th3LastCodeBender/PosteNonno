@@ -4,8 +4,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Folder, type Outgoing } from '../renderer/src/types'
+import { FOLDER_NAMES, type Folder, type Outgoing, type Place } from '../renderer/src/types'
 import { forgetAccount, loadAccount, saveAccount } from './account'
+import * as copy from './copy'
 import * as gmail from './gmail'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 
@@ -30,11 +31,38 @@ function folderOf(value: unknown): Folder {
   return value as Folder
 }
 
-function parseId(value: unknown): [Folder, number] {
-  const [folder, uid] = String(value).split(':')
-  if (!/^\d+$/.test(uid ?? '')) throw new Error('Mail sconosciuta.')
-  return [folderOf(folder), Number(uid)]
+/** L'id è "cartella:codice Gmail"; conta solo il codice, perché la mail può spostarsi. */
+function gidOf(value: unknown): string {
+  const gid = String(value).split(':')[1] ?? ''
+  if (!/^\d{1,20}$/.test(gid)) throw new Error('Mail sconosciuta.')
+  return gid
 }
+
+function placeOf(value: unknown): Place {
+  const { folder, categoryIds } = value as Place
+  if (!Array.isArray(categoryIds)) throw new Error('Categoria sconosciuta.')
+  return { folder: folderOf(folder), categoryIds: categoryIds.map(String) }
+}
+
+async function read(gid: string): Promise<string> {
+  const saved = copy.local().bodies[gid]
+  try {
+    const body = await gmail.read(gid)
+    copy.keepBody(gid, body)
+    return body
+  } catch (error) {
+    if (saved !== undefined) return saved
+    throw error
+  }
+}
+
+async function categories(work: Promise<string[]>): Promise<string[]> {
+  const list = await work
+  copy.keep((c) => (c.categories = list))
+  return list
+}
+
+const nameOf = (value: unknown) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80)
 
 function parsePart(value: unknown): string {
   if (typeof value !== 'string' || !/^\d+(\.\d+)*$/.test(value)) throw new Error('Documento sconosciuto.')
@@ -52,9 +80,8 @@ function safeName(value: unknown): string {
 }
 
 async function store(id: unknown, part: unknown, path: string): Promise<void> {
-  const [folder, uid] = parseId(id)
   try {
-    await gmail.download(folder, uid, parsePart(part), (content: Readable) => pipeline(content, createWriteStream(path)))
+    await gmail.download(gidOf(id), parsePart(part), (content: Readable) => pipeline(content, createWriteStream(path)))
   } catch (error) {
     await rm(path, { force: true })
     throw error
@@ -67,9 +94,8 @@ async function store(id: unknown, part: unknown, path: string): Promise<void> {
 async function fileContent(file: Outgoing['files'][number]): Promise<Buffer> {
   if ('data' in file) return Buffer.from(file.data)
   // Mail inoltrata: il documento si riprende da Gmail.
-  const [folder, uid] = parseId(file.mailId)
   const chunks: Buffer[] = []
-  await gmail.download(folder, uid, parsePart(file.part), async (content) => {
+  await gmail.download(gidOf(file.mailId), parsePart(file.part), async (content) => {
     for await (const chunk of content) chunks.push(chunk as Buffer)
   })
   return Buffer.concat(chunks)
@@ -88,7 +114,7 @@ async function sendMail(mail: Outgoing): Promise<void> {
     files.push({ filename: safeName(file.name), content })
   }
   // Se la mail originale non c'è più, la risposta parte lo stesso.
-  const thread = mail.replyId ? await gmail.thread(...parseId(mail.replyId)).catch(() => null) : null
+  const thread = mail.replyId ? await gmail.thread(gidOf(mail.replyId)).catch(() => null) : null
   await send(account, { to, subject: String(mail.subject), text: String(mail.text), files, thread })
 }
 
@@ -96,6 +122,7 @@ export function setupIpc(): void {
   gmail.use(loadAccount())
   powerMonitor.on('resume', gmail.drop)
   app.on('quit', () => {
+    copy.flush()
     try {
       if (temp) rmSync(temp, { recursive: true, force: true })
     } catch {
@@ -103,21 +130,42 @@ export function setupIpc(): void {
     }
   })
 
-  handle('account', () => loadAccount()?.email ?? null)
-  handle('connect', async (email, password) => {
-    const login = { email: String(email).trim(), password: String(password).replace(/\s/g, '') }
+  handle('account', () => {
+    const account = loadAccount()
+    return account && { email: account.email, name: account.name ?? '' }
+  })
+  handle('setName', (name) => {
+    const account = loadAccount()
+    if (!account) throw new Error('Nessuna casella collegata.')
+    saveAccount({ ...account, name: nameOf(name) })
+    return nameOf(name)
+  })
+  handle('connect', async (email, password, name) => {
+    const login = { email: String(email).trim(), password: String(password).replace(/\s/g, ''), name: nameOf(name) }
     await gmail.check(login)
+    copy.forget()
     saveAccount(login)
     gmail.use(login)
-    return login.email
+    return { email: login.email, name: login.name }
   })
   handle('disconnect', () => {
     forgetAccount()
+    copy.forget()
     gmail.use(null)
   })
-  handle('list', (folder) => gmail.list(folderOf(folder)))
+  handle('saved', (folder, category) => copy.local().lists[`${folderOf(folder)}|${String(category)}`] ?? [])
+  handle('list', async (folder, category) => {
+    const list = await gmail.list(folderOf(folder), category === null ? null : String(category))
+    copy.keep((c) => (c.lists[`${folderOf(folder)}|${String(category)}`] = list))
+    return list
+  })
+  handle('move', (id, from, to) => gmail.move(gidOf(id), placeOf(from), placeOf(to)))
+  handle('categories', () => categories(gmail.categories()).catch(() => copy.local().categories))
+  handle('createCategory', (name) => categories(gmail.createCategory(String(name))))
+  handle('renameCategory', (id, name) => categories(gmail.renameCategory(String(id), String(name))))
+  handle('deleteCategory', (id) => categories(gmail.deleteCategory(String(id))))
   handle('search', (query) => gmail.search(String(query).slice(0, 200)))
-  handle('read', (id) => gmail.read(...parseId(id)))
+  handle('read', (id) => read(gidOf(id)))
   handle('send', (mail) => sendMail(mail as Outgoing))
   handle('google', () => shell.openExternal('https://myaccount.google.com/apppasswords'))
 
