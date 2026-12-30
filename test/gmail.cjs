@@ -114,23 +114,28 @@ function serve(sock) {
     if (up.startsWith('UID STORE') || up.startsWith('UID MOVE')) {
       if (refuse) return done('NO rifiutato')
       const [, verb, uid, what, ...rest2] = words(rest)
-      const m = MAILS[uid]
-      if (!m || !box.includes(Number(uid))) return done('NO non trovata')
-      if (verb.toUpperCase() === 'STORE') {
+      const ids = uid.split(',').map(Number)
+      if (!ids.every((id) => box.includes(id))) return done('NO non trovata')
+      for (const m of ids.map((id) => MAILS[id])) if (verb.toUpperCase() === 'STORE') {
         const list = rest2.map(unq)
-        if (/FLAGS/i.test(what)) m.seen ||= list.includes('\\Seen')
+        if (/FLAGS/i.test(what)) m.seen = what[0] === '+'
         else for (const l of list) what[0] === '+' ? m.labels.add(l) : m.labels.delete(l)
       } else {
         const to = unq(what)
         // Caso peggiore: nel cestino si perdono tutte le etichette.
         if (to.includes('Cestino')) { m.place = 'trash'; m.labels.clear() } else if (to === 'INBOX') { m.place = 'all'; m.labels.add('\\Inbox') }
-        send(`* ${box.indexOf(Number(uid)) + 1} EXPUNGE`); box = inBox(path)
+      }
+      if (verb.toUpperCase() === 'MOVE') {
+        for (const id of ids) { send(`* ${box.indexOf(id) + 1} EXPUNGE`); box = box.filter((x) => x !== id) }
       }
     }
     if (/^(UID )?SEARCH/.test(up)) {
-      const gid = rest.match(/X-GM-MSGID "?(\d+)/)?.[1]
+      const gids = [...rest.matchAll(/X-GM-MSGID "?(\d+)/g)].map((x) => x[1])
       const user = (id) => [...MAILS[id].labels].some((l) => l[0] !== '\\')
-      const uids = inBox(path).filter((id) => gid ? MAILS[id].gid === gid
+      const uids = inBox(path).filter((id) => gids.length ? gids.includes(MAILS[id].gid)
+        : up.includes('CATEGORY:') ? up.includes('CATEGORY:' + (MAILS[id].tab ?? 'nessuna').toUpperCase())
+        : up.endsWith('SEARCH UNSEEN') ? !MAILS[id].seen
+        : up.endsWith('SEARCH ALL') ? true
         : up.includes('IN:SENT -IN:INBOX') ? false
         : up.includes('-IN:INBOX') ? !MAILS[id].labels.has('\\Inbox') && !(up.includes('NOUSERLABELS') && user(id))
         : up.includes('BOLLETTA') && id === 1)
@@ -237,6 +242,12 @@ function serve(sock) {
     const G = MAILS[3], has = (l) => G.labels.has(l)
     await btn('Archivia').click(); await rows(1); await until(() => !MAILS[2].labels.has('\\Inbox'))
     await btn('Annulla').click(); await rows(2); await until(() => MAILS[2].labels.has('\\Inbox')); ok('archivia e annulla, anche su Gmail')
+    await p.locator('.nav .count').waitFor({ state: 'detached' })
+    await p.getByLabel('Seleziona tutte').check(); await btn('Segna da leggere').click(); await until(() => !MAILS[2].seen && !MAILS[3].seen)
+    await p.locator('.nav .count', { hasText: '2' }).waitFor(); await p.getByLabel('Seleziona tutte').check(); await btn('Segna come lette').click(); await until(() => MAILS[2].seen && MAILS[3].seen); ok('lette e da leggere in blocco')
+    await p.getByLabel('Seleziona tutte').check(); await p.screenshot({ path: path.join(shots, 'gmail-5-blocco.png') }); await btn('Elimina').click()
+    await until(() => MAILS[2].place === 'trash' && MAILS[3].place === 'trash'); assert.equal(MAILS[1].place, 'all'); await btn('Annulla').click()
+    await until(() => [2, 3].every((i) => MAILS[i].place === 'all' && MAILS[i].labels.has('\\Inbox'))); await rows(2); ok('eliminate in blocco e annullate')
     await p.locator('.row').first().click(); await btn('Archivia in…').click(); await btn('Vacanze').waitFor(); await btn('Nuova categoria').click()
     await p.getByLabel('Nome').fill('Casa è mia'); await btn('Salva').click(); await p.getByText('Archiviata in Casa è mia').waitFor()
     await until(() => has('Casa è mia') && !has('\\Inbox')); assert(LABELS.has('Casa è mia')); ok('categoria nuova creata su Gmail')
@@ -259,6 +270,9 @@ function serve(sock) {
     assert(!fs.readFileSync(path.join(dir, 'casella.bin')).includes('abcdefgh')); ok('password cifrata su disco')
     await app.close(); [app, p] = await start()
     await p.locator('.row').first().waitFor(); ok('casella ricordata al riavvio')
+    MAILS[2].tab = 'promotions'; await btn('Aggiorna').click(); await p.getByText('Nessuna mail in Principale').waitFor()
+    await btn('Promozioni').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.row').first().waitFor()
+    MAILS[2].tab = undefined; await btn('Principale').click(); await btn('Aggiorna').click(); await p.getByText('Perché no').waitFor(); ok('schede di Gmail')
     await app.close(); assert(!fs.readFileSync(path.join(dir, 'copia.bin')).includes('nonno'))
     const port = server.address().port; for (const x of socks) x.destroy(); await new Promise((r) => server.close(r))
     ;[app, p] = await start(port); await p.getByText('Non riesco a collegarmi').waitFor(); await p.locator('.row').first().click()
@@ -266,8 +280,8 @@ function serve(sock) {
     await btn('Indietro').click()
     await btn('Scollega').click(); await btn('Scollega casella').click(); await btn('Collega Gmail').waitFor()
     assert(!fs.existsSync(path.join(dir, 'casella.bin')) && !fs.existsSync(path.join(dir, 'copia.bin'))); ok('scollega cancella password e copia')
-    const bad = commands.filter((c) => /^(UID )?(EXPUNGE|COPY|APPEND|CLOSE)\b/i.test(c) || /\\Deleted/i.test(c) || /BODY\[/i.test(c) || (/^(UID )?(STORE|MOVE)/i.test(c) && !/^UID (STORE|MOVE) \d+ /i.test(c)))
-    assert.deepEqual(bad, []); ok('una mail alla volta, niente cancellato per sempre')
+    const bad = commands.filter((c) => /^(UID )?(EXPUNGE|COPY|APPEND|CLOSE)\b/i.test(c) || /\\Deleted/i.test(c) || /BODY\[/i.test(c) || (/^(UID )?(STORE|MOVE)/i.test(c) && !/^UID (STORE|MOVE) \d+(,\d+)* /i.test(c)))
+    assert.deepEqual(bad, []); ok('toccate solo le mail scelte, niente cancellato per sempre')
     console.log('TUTTO OK')
   } catch (e) {
     await p.screenshot({ path: path.join(shots, 'gmail-errore.png') }).catch(() => {})

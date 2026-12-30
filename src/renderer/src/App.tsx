@@ -4,13 +4,13 @@ import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
 import { Connect, NameDialog } from './components/Connect'
 import { Icon } from './components/Icon'
-import { MailList } from './components/MailList'
+import { MailList, type Action } from './components/MailList'
 import { FileRow, MailView, type FileAction } from './components/MailView'
 import { Modal } from './components/Modal'
 import { Sidebar, TEXT_SIZES } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, type AccountInfo, type Attachment, type Category, type Draft, type Folder, type Mail, type Place } from './types'
+import { FOLDER_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Draft, type Folder, type Mail, type Place, type Tab } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -37,8 +37,8 @@ function useStored<T>(key: string, fallback: T, valid: (value: unknown) => boole
 }
 
 type Dialog =
-  | { kind: 'pick'; mailId: string }
-  | { kind: 'name'; category: Category | null; mailId?: string }
+  | { kind: 'pick'; mailIds: string[] }
+  | { kind: 'name'; category: Category | null; mailIds?: string[] }
   | { kind: 'delete'; category: Category }
   | { kind: 'connect' }
   | { kind: 'disconnect' }
@@ -68,7 +68,7 @@ const codeOf = (id: string) => id.slice(id.indexOf(':') + 1)
 const refreshed = (old: Mail[], fresh: Mail[]) =>
   fresh.map((m) => {
     const known = old.find((o) => o.id === m.id)
-    return known?.loaded ? { ...m, body: known.body, loaded: true, unread: false } : m
+    return known?.loaded ? { ...m, body: known.body, loaded: true } : m
   })
 
 export function App() {
@@ -81,6 +81,11 @@ export function App() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<string | null>(null)
+  // null: tutte le schede insieme.
+  const [tab, setTab] = useState<Tab | null>('primary')
+  const [selected, setSelected] = useState(new Set<string>())
+  const [counts, setCounts] = useState<Record<Tab, number> | null>(null)
+  const [failure, setFailure] = useState('')
   const [showFiles, setShowFiles] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -127,6 +132,7 @@ export function App() {
   const enter = ({ email, name }: AccountInfo) => {
     setMyName(name)
     recent.current.clear()
+    setCounts(null)
     setMails([])
     setFound([])
     goTo('inbox')
@@ -154,8 +160,16 @@ export function App() {
       .catch(() => undefined)
   }, [account, tick])
 
+  const countUnread = () => {
+    call(window.posta.unread()).then(setCounts).catch(() => undefined)
+  }
+
+  const view = folder === 'inbox' ? tab : folder === 'archive' ? filter : null
+  useEffect(() => setSelected(new Set()), [folder, view, search])
+
   const inView = (m: Mail) =>
     m.folder === folder &&
+    (folder !== 'inbox' || tab === null || (m.tab ?? 'primary') === tab) &&
     (folder !== 'archive' ||
       filter === null ||
       (filter === NO_CATEGORY ? m.categoryIds.length === 0 : m.categoryIds.includes(filter)))
@@ -178,11 +192,12 @@ export function App() {
           if (!stale) setFound((old) => refreshed(old, list))
         } else {
           if (!mails.some(inView)) {
-            const saved = await call(window.posta.saved(folder, filter))
+            const saved = await call(window.posta.saved(folder, view))
             if (!stale) setMails((old) => merge(old, saved))
           }
-          const list = await call(window.posta.list(folder, filter))
+          const list = await call(window.posta.list(folder, view))
           if (!stale) setMails((old) => merge(old, list))
+          if (folder === 'inbox') countUnread()
         }
       } catch (e) {
         if (!stale) setProblem((e as Error).message)
@@ -195,7 +210,7 @@ export function App() {
       stale = true
       clearTimeout(timer)
     }
-  }, [account, folder, filter, search, tick])
+  }, [account, folder, view, search, tick])
 
   const words = normalize(query).split(/\s+/).filter(Boolean)
   const visible = (account && searching ? found : mails)
@@ -217,15 +232,24 @@ export function App() {
     setOpenId(null)
     setQuery('')
     setFilter(null)
+    setTab('primary')
+    setFailure('')
     setShowFiles(false)
   }
 
   const openMail = (mail: Mail) => {
-    patch(mail.id, { unread: false })
     setOpenId(mail.id)
-    if (mail.loaded !== false) return
+    if (mail.loaded !== false) {
+      if (mail.unread) void mark([mail], true)
+      return
+    }
+    patch(mail.id, { unread: false })
+    settle([mail])
     call(window.posta.read(mail.id))
-      .then((body) => patch(mail.id, { body, loaded: true }))
+      .then((body) => {
+        patch(mail.id, { body, loaded: true })
+        if (mail.unread) countUnread()
+      })
       .catch((e: Error) => {
         setOpenId(null)
         setProblem(e.message)
@@ -233,73 +257,161 @@ export function App() {
   }
 
   /** Sposta subito qui e poi su Gmail; se Gmail rifiuta, tutto torna com'era. */
-  const place = async (mail: Mail, to: Place): Promise<Mail | null> => {
-    const from: Place = { folder: mail.folder, categoryIds: mail.categoryIds }
-    const code = codeOf(mail.id)
-    const moved: Mail = { ...mail, ...to, id: account ? `${to.folder}:${code}` : mail.id }
-    const swap = (before: Mail, after: Mail) => (all: Mail[]) =>
+  const place = async (moves: { mail: Mail; to: Place }[]): Promise<Mail[]> => {
+    const now = new Map(
+      moves.map(({ mail, to }) => [mail.id, { ...mail, ...to, id: account ? `${to.folder}:${codeOf(mail.id)}` : mail.id }])
+    )
+    const after = new Map([...now.values()].map((m) => [m.id, m]))
+    // Una mail spedita a sé stessi compare due volte: nel cestino ci va una volta sola.
+    const trashed = new Set(account ? [...after.values()].filter((m) => m.folder === 'trash').map((m) => codeOf(m.id)) : [])
+    const swap = (all: Mail[]) =>
       all
-        .filter((m) => m.id === before.id || (m.id !== after.id && !(account && to.folder === 'trash' && codeOf(m.id) === code)))
-        .map((m) => (m.id === before.id ? { ...m, ...to, id: after.id } : m))
-    setMails(swap(mail, moved))
-    setFound(swap(mail, moved))
+        .filter((m) => now.has(m.id) || (!after.has(m.id) && !trashed.has(codeOf(m.id))))
+        .map((m) => {
+          const next = now.get(m.id)
+          return next ? { ...m, folder: next.folder, categoryIds: next.categoryIds, id: next.id } : m
+        })
+    setMails(swap)
+    setFound(swap)
+    const moved = [...now.values()]
     if (!account) return moved
-    recent.current.set(code, Date.now())
+    settle(moved)
     try {
-      await call(window.posta.move(mail.id, from, to))
-      recent.current.set(code, Date.now())
+      await call(
+        window.posta.move(
+          moves.map(({ mail, to }) => ({ id: mail.id, from: { folder: mail.folder, categoryIds: mail.categoryIds }, to }))
+        )
+      )
+      settle(moved)
+      countUnread()
       return moved
     } catch (e) {
-      const back = (all: Mail[]) => all.map((m) => (m.id === moved.id ? { ...m, ...from, id: mail.id } : m))
+      const old = new Map(moves.map(({ mail }) => [now.get(mail.id)!.id, mail]))
+      const back = (all: Mail[]) => all.map((m) => old.get(m.id) ?? m)
       setMails(back)
       setFound(back)
-      recent.current.delete(code)
-      setToast(null)
-      setProblem((e as Error).message)
-      return null
+      failed(moved, e as Error)
+      return []
     }
   }
 
-  const move = (mail: Mail, to: Folder, categoryIds: string[], text: string) => {
-    const before: Place = { folder: mail.folder, categoryIds: mail.categoryIds }
-    const code = codeOf(mail.id)
-    if (mail.folder === 'inbox' || mail.folder === 'sent') origin.current.set(code, mail.folder)
-    if (to === 'trash') setTrashedFrom((all) => [...all.filter(([id]) => id !== code), [code, before] as [string, Place]].slice(-500))
+  const settle = (list: Mail[]) => list.forEach((m) => recent.current.set(codeOf(m.id), Date.now()))
+
+  /** Con più mail Gmail potrebbe averne accettata una parte: si rilegge la situazione vera. */
+  const failed = (list: Mail[], error: Error) => {
+    list.forEach((m) => recent.current.delete(codeOf(m.id)))
+    setToast(null)
+    setFailure(error.message)
+    setTick((n) => n + 1)
+  }
+
+  const move = (moves: { mail: Mail; to: Place }[], text: string) => {
+    if (moves.length === 0) return
+    const before = new Map(moves.map(({ mail }) => [codeOf(mail.id), { folder: mail.folder, categoryIds: mail.categoryIds }]))
+    for (const { mail } of moves)
+      if (mail.folder === 'inbox' || mail.folder === 'sent') origin.current.set(codeOf(mail.id), mail.folder)
+    const binned = moves.filter(({ to }) => to.folder === 'trash').map(({ mail }) => codeOf(mail.id))
+    if (binned.length > 0)
+      setTrashedFrom((all) =>
+        [...all.filter(([id]) => !binned.includes(id)), ...binned.map((id): [string, Place] => [id, before.get(id)!])].slice(-500)
+      )
     setOpenId(null)
-    setProblem('')
-    const done = place(mail, { folder: to, categoryIds })
+    setSelected(new Set())
+    setFailure('')
+    const done = place(moves)
     setToast({
       text,
       undo: () => {
         setToast(null)
-        void done.then((moved) => moved && place(moved, before))
+        void done.then((moved) => (moved.length > 0 ? place(moved.map((mail) => ({ mail, to: before.get(codeOf(mail.id))! }))) : moved))
       }
     })
   }
 
-  const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
-  const mine = (mail: Mail) => mail.address === (account ?? MY_ADDRESS)
-
-  /** category null: "Senza categoria". */
-  const archiveIn = (mailId: string, category: Category | null) => {
-    const mail = mailOf(mailId)
-    setDialog(null)
-    if (!mail) return
-    // Dall'archivio si cambia categoria; altrove si aggiunge a quelle che ha già.
-    const ids = !category ? [] : mail.folder === 'archive' ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
-    // Su Gmail una mail inviata resta sempre in Inviate, anche con una categoria.
-    const to = account && mail.folder === 'sent' ? 'sent' : 'archive'
-    move(mail, to, ids, category ? `Archiviata in ${category.name}` : to === 'sent' ? 'Tolta dalle categorie' : 'Archiviata')
+  const mark = async (list: Mail[], read: boolean) => {
+    const ids = new Set(list.map((m) => m.id))
+    const set = (unread: boolean) => (all: Mail[]) => all.map((m) => (ids.has(m.id) ? { ...m, unread } : m))
+    setMails(set(!read))
+    setFound(set(!read))
+    setSelected(new Set())
+    setFailure('')
+    if (!account) return
+    settle(list)
+    try {
+      for (const f of new Set(list.map((m) => m.folder)))
+        await call(window.posta.mark(list.filter((m) => m.folder === f).map((m) => m.id), f, read))
+      countUnread()
+    } catch (e) {
+      const old = new Map(list.map((m) => [m.id, m.unread]))
+      const back = (all: Mail[]) => all.map((m) => ({ ...m, unread: old.get(m.id) ?? m.unread }))
+      setMails(back)
+      setFound(back)
+      failed(list, e as Error)
+    }
   }
 
-  const restore = (mail: Mail) => {
+  const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
+  const mine = (mail: Mail) => mail.address === (account ?? MY_ADDRESS)
+  const say = (list: unknown[], one: string, many: string) => (list.length === 1 ? one : `${list.length} mail ${many}`)
+
+  const archive = (list: Mail[]) =>
+    move(list.map((mail) => ({ mail, to: { folder: 'archive', categoryIds: mail.categoryIds } })), say(list, 'Archiviata', 'archiviate'))
+
+  const trash = (list: Mail[]) =>
+    move(
+      list.map((mail) => ({ mail, to: { folder: 'trash', categoryIds: mail.categoryIds } })),
+      say(list, 'Spostata nel cestino', 'spostate nel cestino')
+    )
+
+  /** category null: "Senza categoria". */
+  const archiveIn = (mailIds: string[], category: Category | null) => {
+    const list = mailIds.map(mailOf).filter((m) => m !== undefined)
+    setDialog(null)
+    const place = (mail: Mail): Place => ({
+      // Su Gmail una mail inviata resta sempre in Inviate, anche con una categoria.
+      folder: account && mail.folder === 'sent' ? 'sent' : 'archive',
+      // Dall'archivio si cambia categoria; altrove si aggiunge a quelle che ha già.
+      categoryIds: !category ? [] : mail.folder === 'archive' ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
+    })
+    const where = category ? ` in ${category.name}` : ''
+    move(list.map((mail) => ({ mail, to: place(mail) })), say(list, 'Archiviata', 'archiviate') + where)
+  }
+
+  const homeOf = (mail: Mail): Place => {
     const code = codeOf(mail.id)
     const before = mail.folder === 'trash' ? trashedFrom.find(([id]) => id === code)?.[1] : undefined
     const known = before?.folder ?? (mail.folder === 'archive' ? origin.current.get(code) : undefined)
-    const target = known ?? (mine(mail) ? 'sent' : 'inbox')
+    const folder = known ?? (mine(mail) ? 'sent' : 'inbox')
     // Una categoria può essere stata eliminata nel frattempo.
     const ids = (before ?? mail).categoryIds.filter((id) => categories.some((c) => c.id === id))
-    move(mail, target, target === 'sent' && mail.folder === 'archive' ? [] : ids, `Rimessa in ${FOLDER_NAMES[target]}`)
+    return { folder, categoryIds: folder === 'sent' && mail.folder === 'archive' ? [] : ids }
+  }
+
+  const restore = (list: Mail[]) => {
+    const moves = list.map((mail) => ({ mail, to: homeOf(mail) }))
+    move(moves, say(list, `Rimessa in ${FOLDER_NAMES[moves[0]!.to.folder]}`, 'rimesse a posto'))
+  }
+
+  const actionsFor = (list: Mail[], bulk: boolean): Action[] => {
+    const every = (...folders: Folder[]) => list.every((m) => folders.includes(m.folder))
+    const unread = list.some((m) => m.unread)
+    const actions: Action[] = []
+    if (every('inbox', 'archive', 'spam'))
+      actions.push({
+        icon: unread ? 'read' : 'unread',
+        label: !unread ? 'Segna da leggere' : list.length === 1 ? 'Segna come letta' : 'Segna come lette',
+        run: () => void mark(list, unread)
+      })
+    if (account ? every('inbox') : every('inbox', 'sent')) actions.push({ icon: 'archive', label: 'Archivia', run: () => archive(list) })
+    if (bulk && every('inbox', 'sent', 'archive'))
+      actions.push({
+        icon: 'folder',
+        label: every('archive') ? 'Categoria' : 'Archivia in…',
+        run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) })
+      })
+    if (every('archive', 'trash', 'spam')) actions.push({ icon: 'inbox', label: 'Rimetti a posto', run: () => restore(list) })
+    if (every('inbox', 'sent', 'archive', 'spam')) actions.push({ icon: 'trash', label: 'Elimina', danger: true, run: () => trash(list) })
+    return actions
   }
 
   const renameIn = (id: string, name: string | null) =>
@@ -313,10 +425,10 @@ export function App() {
 
   const saveCategory = async (name: string) => {
     if (dialog?.kind !== 'name') return
-    const { category, mailId } = dialog
+    const { category, mailIds } = dialog
     if (account) {
       setDialog(null)
-      setProblem('')
+      setFailure('')
       try {
         const names = await call(category ? window.posta.renameCategory(category.id, name) : window.posta.createCategory(name))
         const list = fromGmail(names)
@@ -324,9 +436,9 @@ export function App() {
         if (category) {
           renameIn(category.id, name)
           setFilter((f) => (f === category.id ? name : f))
-        } else if (mailId) archiveIn(mailId, list.find((c) => c.id === name) ?? null)
+        } else if (mailIds) archiveIn(mailIds, list.find((c) => c.id === name) ?? null)
       } catch (e) {
-        setProblem((e as Error).message)
+        setFailure((e as Error).message)
       }
       return
     }
@@ -338,18 +450,18 @@ export function App() {
     const color = COLORS.find((c) => !categories.some((x) => x.color === c)) ?? COLORS[categories.length % COLORS.length]!
     const created: Category = { id: crypto.randomUUID(), name, color }
     setDemoCategories((all) => [...all, created])
-    if (mailId) archiveIn(mailId, created)
+    if (mailIds) archiveIn(mailIds, created)
     else setDialog(null)
   }
 
   const deleteCategory = async (category: Category) => {
     setDialog(null)
     if (account) {
-      setProblem('')
+      setFailure('')
       try {
         setGmailCategories(fromGmail(await call(window.posta.deleteCategory(category.id))))
       } catch (e) {
-        setProblem((e as Error).message)
+        setFailure((e as Error).message)
         return
       }
     } else setDemoCategories((all) => all.filter((c) => c.id !== category.id))
@@ -420,6 +532,13 @@ export function App() {
   }
 
   if (account === undefined) return null
+  const newIn = (t: Tab) => mails.filter((m) => m.folder === 'inbox' && m.unread && (m.tab ?? 'primary') === t).length
+  const unreadIn: Record<Tab, number> = (account ? counts : null) ?? {
+    primary: newIn('primary'),
+    promotions: newIn('promotions'),
+    social: newIn('social'),
+    updates: newIn('updates')
+  }
   const activeCategory = categories.find((c) => c.id === filter)
 
   let content
@@ -448,10 +567,14 @@ export function App() {
             attachments: open.attachments.map((a) => ({ ...a, mailId: open.id }))
           })
         }
-        onArchive={() => move(open, 'archive', open.categoryIds, 'Archiviata')}
-        onPickCategory={() => setDialog({ kind: 'pick', mailId: open.id })}
-        onTrash={() => move(open, 'trash', open.categoryIds, 'Spostata nel cestino')}
-        onRestore={() => restore(open)}
+        onArchive={() => archive([open])}
+        onUnread={() => {
+          setOpenId(null)
+          void mark([open], false)
+        }}
+        onPickCategory={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
+        onTrash={() => trash([open])}
+        onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}
         canArchive={!account || open.folder !== 'sent'}
       />
@@ -461,6 +584,25 @@ export function App() {
     content = (
       <>
         <h1>{searching ? 'Risultati della ricerca' : FOLDER_NAMES[folder]}</h1>
+        {folder === 'inbox' && !searching && (
+          <div className="chips" role="group" aria-label="Schede">
+            {(Object.keys(TAB_NAMES) as Tab[]).map((t) => (
+              <button
+                key={t}
+                className="chip"
+                aria-pressed={tab === t}
+                aria-label={unreadIn[t] > 0 ? `${TAB_NAMES[t]}, ${unreadIn[t]} da leggere` : TAB_NAMES[t]}
+                onClick={() => setTab(t)}
+              >
+                {TAB_NAMES[t]}
+                {unreadIn[t] > 0 && <span className="count">{unreadIn[t]}</span>}
+              </button>
+            ))}
+            <button className="chip" aria-pressed={tab === null} onClick={() => setTab(null)}>
+              Tutte
+            </button>
+          </div>
+        )}
         {folder === 'archive' && !searching && (
           <>
             <div className="chips" role="group" aria-label="Categorie">
@@ -532,7 +674,18 @@ export function App() {
           <MailList
             mails={visible}
             categories={categories}
-            emptyText={searching ? 'Non ho trovato niente. Prova con un’altra parola.' : EMPTY_TEXT[folder]}
+            emptyText={
+              searching
+                ? 'Non ho trovato niente. Prova con un’altra parola.'
+                : folder === 'inbox' && tab
+                  ? `Nessuna mail in ${TAB_NAMES[tab]}.`
+                  : EMPTY_TEXT[folder]
+            }
+            selected={selected}
+            actionsFor={actionsFor}
+            onSelect={(ids, on) =>
+              setSelected((old) => new Set(on ? [...old, ...ids] : [...old].filter((id) => !ids.includes(id))))
+            }
             onOpen={openMail}
           />
         )}
@@ -547,7 +700,7 @@ export function App() {
     <div className="app">
       <Sidebar
         folder={folder}
-        unread={mails.filter((m) => m.folder === 'inbox' && m.unread).length}
+        unread={Object.values(unreadIn).reduce((a, b) => a + b, 0)}
         textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
@@ -580,6 +733,11 @@ export function App() {
               </button>
             )}
           </div>
+        )}
+        {failure && (
+          <p className="error problem" role="alert">
+            {failure}
+          </p>
         )}
         {problem && (
           <p className="error problem" role="alert">
@@ -640,9 +798,9 @@ export function App() {
       {dialog?.kind === 'pick' && (
         <PickCategory
           categories={categories}
-          current={mailOf(dialog.mailId)?.categoryIds ?? []}
-          onPick={(id) => archiveIn(dialog.mailId, categories.find((c) => c.id === id) ?? null)}
-          onNew={() => setDialog({ kind: 'name', category: null, mailId: dialog.mailId })}
+          current={dialog.mailIds.length === 1 ? (mailOf(dialog.mailIds[0]!)?.categoryIds ?? []) : null}
+          onPick={(id) => archiveIn(dialog.mailIds, categories.find((c) => c.id === id) ?? null)}
+          onNew={() => setDialog({ kind: 'name', category: null, mailIds: dialog.mailIds })}
           onClose={() => setDialog(null)}
         />
       )}

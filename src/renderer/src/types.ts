@@ -1,5 +1,8 @@
 export type Folder = 'inbox' | 'sent' | 'archive' | 'trash' | 'spam'
 
+/** Schede di Gmail dentro Ricevute. */
+export type Tab = 'primary' | 'promotions' | 'social' | 'updates'
+
 export interface Attachment {
   name: string
   size: string
@@ -14,6 +17,8 @@ export interface Attachment {
 export interface Mail {
   id: string
   folder: Folder
+  /** Solo in Ricevute; senza, vale "Principale". */
+  tab?: Tab
   categoryIds: string[]
   from: string
   address: string
@@ -31,6 +36,13 @@ export interface Mail {
 
 /** Dove sta una mail. */
 export type Place = Pick<Mail, 'folder' | 'categoryIds'>
+
+/** Uno spostamento: codice della mail, da dove, a dove. */
+export interface Move {
+  id: string
+  from: Place
+  to: Place
+}
 
 export interface AccountInfo {
   email: string
@@ -73,10 +85,13 @@ export interface PostaApi {
   connect: (email: string, password: string, name: string) => Promise<Result<AccountInfo>>
   setName: (name: string) => Promise<Result<string>>
   disconnect: () => Promise<Result<void>>
-  /** category: null tutto, '' senza categoria. */
-  saved: (folder: Folder, category: string | null) => Promise<Result<Mail[]>>
-  list: (folder: Folder, category: string | null) => Promise<Result<Mail[]>>
-  move: (id: string, from: Place, to: Place) => Promise<Result<void>>
+  /** view: in Archivio null tutto, '' senza categoria, o una categoria; in Ricevute la scheda o null. */
+  saved: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
+  list: (folder: Folder, view: string | null) => Promise<Result<Mail[]>>
+  move: (moves: Move[]) => Promise<Result<void>>
+  mark: (ids: string[], folder: Folder, read: boolean) => Promise<Result<void>>
+  /** Quante da leggere in ogni scheda. */
+  unread: () => Promise<Result<Record<Tab, number>>>
   categories: () => Promise<Result<string[]>>
   createCategory: (name: string) => Promise<Result<string[]>>
   renameCategory: (id: string, name: string) => Promise<Result<string[]>>
@@ -91,6 +106,13 @@ export interface PostaApi {
   google: () => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
+}
+
+export const TAB_NAMES: Record<Tab, string> = {
+  primary: 'Principale',
+  promotions: 'Promozioni',
+  social: 'Social',
+  updates: 'Aggiornamenti'
 }
 
 export const FOLDER_NAMES: Record<Folder, string> = {

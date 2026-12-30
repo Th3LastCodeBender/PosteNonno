@@ -4,7 +4,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Folder, type Outgoing, type Place } from '../renderer/src/types'
+import { FOLDER_NAMES, type Folder, type Move, type Outgoing, type Place } from '../renderer/src/types'
 import { forgetAccount, loadAccount, saveAccount } from './account'
 import * as copy from './copy'
 import * as gmail from './gmail'
@@ -43,6 +43,11 @@ function placeOf(value: unknown): Place {
   const { folder, categoryIds } = value as Place
   if (!Array.isArray(categoryIds)) throw new Error('Categoria sconosciuta.')
   return { folder: folderOf(folder), categoryIds: categoryIds.map(String) }
+}
+
+function several<T>(value: T[]): T[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 500) throw new Error('Troppe mail insieme.')
+  return value
 }
 
 async function read(gid: string): Promise<string> {
@@ -160,7 +165,11 @@ export function setupIpc(): void {
     copy.keep((c) => (c.lists[`${folderOf(folder)}|${String(category)}`] = list))
     return list
   })
-  handle('move', (id, from, to) => gmail.move(gidOf(id), placeOf(from), placeOf(to)))
+  handle('move', (moves) =>
+    gmail.move(several(moves as Move[]).map((m) => ({ id: gidOf(m.id), from: placeOf(m.from), to: placeOf(m.to) })))
+  )
+  handle('mark', (ids, folder, read) => gmail.mark(several(ids as string[]).map(gidOf), folderOf(folder), read === true))
+  handle('unread', gmail.unread)
   handle('categories', () => categories(gmail.categories()).catch(() => copy.local().categories))
   handle('createCategory', (name) => categories(gmail.createCategory(String(name))))
   handle('renameCategory', (id, name) => categories(gmail.renameCategory(String(id), String(name))))

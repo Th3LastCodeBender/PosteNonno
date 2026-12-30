@@ -28,6 +28,12 @@ da Posta in arrivo, le categorie sono etichette, "Elimina" sposta nel cestino. N
 per sempre dall'app; Gmail svuota da solo il cestino dopo 30 giorni.
 La password e la copia locale delle mail restano sul computer, cifrate dal sistema.
 
+## Lavorare con le mail
+
+Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina). Con le caselle a sinistra si
+selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute ci sono le schede di
+Gmail: Principale, Promozioni, Social, Aggiornamenti.
+
 ## Tappe
 
 1. Basi: finestra, layout, mail finte, installer

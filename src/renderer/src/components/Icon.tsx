@@ -13,6 +13,8 @@ const PATHS = {
   search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L21 21',
   folder: 'M3 6h6l2 2h10v11H3z',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18',
+  read: 'M3 10l9-6 9 6v10H3zM3 10l9 6 9-6',
+  unread: 'M3 6h18v13H3zM3 7l9 7 9-7',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18'
 } as const

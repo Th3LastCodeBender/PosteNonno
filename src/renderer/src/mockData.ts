@@ -79,6 +79,15 @@ const seeds: Seed[] = [
   }
 ]
 
+seeds.push({
+  from: 'Negozio Esempio',
+  address: 'offerte@negozio.example',
+  subject: 'Saldi di fine anno',
+  body: 'Tutto scontato fino al 6 gennaio.',
+  date: '2026-12-29T10:00:00',
+  tab: 'promotions'
+})
+
 export const mockMails: Mail[] = seeds.map((seed, i) => ({
   id: `finta-${i}`,
   folder: 'inbox',

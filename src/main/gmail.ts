@@ -2,11 +2,11 @@ import { app } from 'electron'
 import { convert } from 'html-to-text'
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow'
 import type { Readable } from 'node:stream'
-import type { Attachment, Folder, Mail, Place } from '../renderer/src/types'
+import type { Attachment, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
 import type { Account } from './account'
 
 // Su Gmail una mail è una sola e ha delle etichette: archiviare vuol dire togliere "Posta in arrivo",
-// una categoria è un'etichetta. Ogni modifica tocca una mail alla volta, trovata col suo codice Gmail,
+// una categoria è un'etichetta. Ogni modifica tocca solo le mail scelte, trovate col loro codice Gmail,
 // e niente viene mai cancellato per sempre: "Elimina" sposta nel cestino.
 
 const LIMIT = 100
@@ -127,6 +127,25 @@ async function find(c: ImapFlow, gid: string): Promise<number | null> {
   return uids && uids.length === 1 ? (uids[0] ?? null) : null
 }
 
+/** Più mail insieme. Il server cerca a gruppi, poi si ricontrolla codice per codice. */
+async function findAll(c: ImapFlow, gids: string[]): Promise<number[]> {
+  if (!gids.every((gid) => /^\d{1,20}$/.test(gid))) throw new Error('Mail sconosciuta.')
+  const uids = new Map<string, number>()
+  for (let i = 0; gids.length > 1 && i < gids.length; i += 20) {
+    const wanted = new Set(gids.slice(i, i + 20))
+    const some = await c.search({ or: [...wanted].map((emailId) => ({ emailId })) }, { uid: true })
+    if (!some || some.length === 0) continue
+    for (const m of await c.fetchAll(some, { uid: true }, { uid: true }))
+      if (m.emailId && wanted.has(m.emailId)) uids.set(m.emailId, m.uid)
+  }
+  for (const gid of gids) {
+    if (uids.has(gid)) continue
+    const uid = await find(c, gid)
+    if (uid) uids.set(gid, uid)
+  }
+  return [...uids.values()]
+}
+
 const GONE = 'Questa mail non c’è più.'
 
 /** Lavora su una mail ovunque sia: archivio, cestino o spam. */
@@ -228,8 +247,41 @@ async function latest(c: ImapFlow): Promise<FetchMessageObject[]> {
   return total === 0 ? [] : c.fetchAll(`${Math.max(1, total - LIMIT + 1)}:*`, FIELDS)
 }
 
-/** category: null tutto, '' senza categoria, altrimenti il nome dell'etichetta. */
+const TABS: Exclude<Tab, 'primary'>[] = ['promotions', 'social', 'updates']
+
+/** Chi non è in una scheda speciale sta in "Principale": così nessuna mail resta nascosta. */
+async function tabs(c: ImapFlow): Promise<Map<number, Tab>> {
+  const found = new Map<number, Tab>()
+  for (const tab of TABS)
+    for (const uid of (await c.search({ gmraw: `category:${tab}` }, { uid: true })) || []) if (!found.has(uid)) found.set(uid, tab)
+  return found
+}
+
+async function inbox(view: string | null): Promise<Mail[]> {
+  return inPath('INBOX', true, async (c) => {
+    await c.noop()
+    const special = await tabs(c)
+    const tabOf = (uid: number): Tab => special.get(uid) ?? 'primary'
+    const all = (await c.search({ all: true }, { uid: true })) || []
+    const last = all.filter((uid) => !view || tabOf(uid) === view).sort((a, b) => a - b).slice(-LIMIT)
+    if (last.length === 0) return []
+    return (await c.fetchAll(last, FIELDS, { uid: true })).map((m) => ({ ...toMail('inbox', m), tab: tabOf(m.uid) }))
+  })
+}
+
+export async function unread(): Promise<Record<Tab, number>> {
+  const count: Record<Tab, number> = { primary: 0, promotions: 0, social: 0, updates: 0 }
+  await inPath('INBOX', true, async (c) => {
+    await c.noop()
+    const special = await tabs(c)
+    for (const uid of (await c.search({ seen: false }, { uid: true })) || []) count[special.get(uid) ?? 'primary']++
+  })
+  return count
+}
+
+/** In archivio view è null (tutto), '' (senza categoria) o il nome dell'etichetta; in Ricevute la scheda. */
 export async function list(folder: Folder, category: string | null): Promise<Mail[]> {
+  if (folder === 'inbox') return inbox(category)
   if (folder === 'archive' && category) {
     await connected()
     if (!categoryPaths.has(category)) throw new Error('Questa categoria non c’è più.')
@@ -272,20 +324,47 @@ export function read(gid: string): Promise<string> {
 const FAILED = 'Gmail non ha accettato la modifica. Riprova tra poco.'
 let queue: Promise<unknown> = Promise.resolve()
 
-/** Una modifica alla volta: "Annulla" parte solo quando la precedente è finita. */
-export function move(gid: string, from: Place, to: Place): Promise<void> {
-  const result = queue.then(() => change(gid, from, to))
+function inOrder(work: () => Promise<void>): Promise<void> {
+  const result = queue.then(work)
   queue = result.catch(() => undefined)
   return result
 }
 
+/** Una modifica alla volta: "Annulla" parte solo quando la precedente è finita. */
+export function move(moves: Move[]): Promise<void> {
+  return inOrder(async () => {
+    // Le mail che fanno lo stesso percorso vanno insieme.
+    const groups = new Map<string, Move[]>()
+    for (const m of moves) {
+      const key = JSON.stringify([m.from.folder, m.to.folder, [...m.from.categoryIds].sort(), [...m.to.categoryIds].sort()])
+      groups.set(key, [...(groups.get(key) ?? []), m])
+    }
+    for (const group of groups.values()) await change(group.map((m) => m.id), group[0]!.from, group[0]!.to)
+  })
+}
+
 const away = (folder: Folder) => folder === 'trash' || folder === 'spam'
 
-async function change(gid: string, from: Place, to: Place): Promise<void> {
+export function mark(gids: string[], folder: Folder, read: boolean): Promise<void> {
+  return inOrder(async () =>
+    inPath(await pathOf(away(folder) ? folder : 'archive'), false, async (c) => {
+      const uids = await findAll(c, gids)
+      if (uids.length === 0) throw new Error(GONE)
+      const range = uids.join(',')
+      const done = read
+        ? await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
+        : await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
+      if (!done) throw new Error(FAILED)
+    })
+  )
+}
+
+async function change(gids: string[], from: Place, to: Place): Promise<void> {
   if (from.folder === to.folder && away(to.folder)) return
   if (!away(from.folder) && !away(to.folder)) {
     // Una mail spedita a sé stessi sta anche in "Posta in arrivo": lì non si tocca.
-    await label(gid, to, from.categoryIds.filter((id) => !to.categoryIds.includes(id)), 1, from.folder === 'sent' && to.folder === 'sent')
+    const keepInbox = from.folder === 'sent' && to.folder === 'sent'
+    await label(gids, to, from.categoryIds.filter((id) => !to.categoryIds.includes(id)), 1, keepInbox)
     return
   }
   const source = await pathOf(away(from.folder) ? from.folder : 'archive')
@@ -293,15 +372,15 @@ async function change(gid: string, from: Place, to: Place): Promise<void> {
   const target = away(to.folder) ? to.folder : 'inbox'
   const destination = await pathOf(target)
   await inPath(source, false, async (c) => {
-    const uid = await find(c, gid)
-    if (!uid) throw new Error(GONE)
-    if (!(await c.messageMove(String(uid), destination, { uid: true }))) throw new Error(FAILED)
+    const uids = await findAll(c, gids)
+    if (uids.length === 0) throw new Error(GONE)
+    if (!(await c.messageMove(uids.join(','), destination, { uid: true }))) throw new Error(FAILED)
   })
-  where.set(gid, target)
-  if (!away(to.folder)) await label(gid, to, [], 6)
+  for (const gid of gids) where.set(gid, target)
+  if (!away(to.folder)) await label(gids, to, [], 6)
 }
 
-async function label(gid: string, to: Place, remove: string[], attempts: number, keepInbox = false): Promise<void> {
+async function label(gids: string[], to: Place, remove: string[], attempts: number, keepInbox = false): Promise<void> {
   const inbox = to.folder === 'inbox'
   // Un'etichetta che non esiste più verrebbe ricreata da Gmail.
   const add = [...to.categoryIds.filter((id) => categoryPaths.has(id)), ...(inbox ? ['\\Inbox'] : [])]
@@ -309,20 +388,21 @@ async function label(gid: string, to: Place, remove: string[], attempts: number,
   const all = await pathOf('archive')
   for (let i = 1; ; i++) {
     const done = await inPath(all, false, async (c) => {
-      const uid = await find(c, gid)
-      if (!uid) return false
+      const uids = await findAll(c, gids)
+      // Appena uscite dal cestino possono metterci un attimo a ricomparire: si aspettano tutte.
+      if (uids.length === 0 || (uids.length < gids.length && i < attempts)) return false
+      const range = uids.join(',')
       const options = { uid: true, useLabels: true }
       // Prima si aggiunge, poi si toglie: se cade la linea la mail non resta senza posto.
-      if (add.length > 0 && !(await c.messageFlagsAdd(String(uid), add, options))) throw new Error(FAILED)
-      if (drop.length > 0 && !(await c.messageFlagsRemove(String(uid), drop, options))) throw new Error(FAILED)
+      if (add.length > 0 && !(await c.messageFlagsAdd(range, add, options))) throw new Error(FAILED)
+      if (drop.length > 0 && !(await c.messageFlagsRemove(range, drop, options))) throw new Error(FAILED)
       return true
     })
     if (done) break
     if (i >= attempts) throw new Error(GONE)
-    // Appena uscita dal cestino può metterci un attimo a ricomparire.
     await new Promise((r) => setTimeout(r, 500))
   }
-  where.set(gid, 'archive')
+  for (const gid of gids) where.set(gid, 'archive')
 }
 
 export async function categories(): Promise<string[]> {

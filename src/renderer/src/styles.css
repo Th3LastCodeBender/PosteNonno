@@ -71,6 +71,23 @@ main > * { max-width: 62rem; }
 .search input { flex: 1; min-width: 0; min-height: 2.6rem; border: 0; outline: 0; background: none; }
 
 .list li { border-bottom: 1px solid var(--line); }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 3.2rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.bulk .pick span { padding-right: 0.75rem; }
+.pick { display: flex; align-items: center; gap: 0.6rem; flex: none; min-height: 2.7rem; margin: 0; padding: 0 0.6rem; cursor: pointer; font-weight: 400; }
+.pick input { display: block; width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.line { display: flex; align-items: center; }
+.line .row { flex: 1; min-width: 0; }
+.line.picked { background: var(--accent-soft); }
+.quick { display: flex; flex: none; }
+.quick button { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; padding: 0; border: 0; border-radius: 0.6rem; background: none; color: var(--soft); }
+.quick button:hover { background: #e4e1d5; color: var(--ink); }
+.quick button.danger:hover { color: var(--danger); }
+.list { container-type: inline-size; }
+@container (max-width: 34rem) {
+  .line { flex-wrap: wrap; }
+  .line .row { flex-basis: calc(100% - 3rem); }
+  .quick { width: 100%; justify-content: flex-end; }
+}
 .row { display: grid; gap: 0.15rem; width: 100%; padding: 0.8rem 0.9rem; border: 0; border-radius: 0.5rem; background: none; text-align: left; }
 .row:hover { background: #f1efe6; }
 .row-top { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
