@@ -156,6 +156,7 @@ export function App() {
   // Un vecchio "Mail inviata" non deve restare accanto a una mail nuova.
   const writing = draft !== null
   useEffect(() => {
+    void window.posta.writing(writing)
     if (!writing) return
     setToast(null)
     if (real) call(window.posta.contacts()).then(setContacts).catch(() => undefined)
@@ -895,9 +896,9 @@ export function App() {
             <span>È pronta una versione nuova di Posta.</span>
             <button
               className="btn primary"
-              onClick={() => void call(window.posta.installUpdate()).catch((e: Error) => setFailure(e.message))}
+              onClick={() => void call(window.posta.openUpdatePage()).catch((e: Error) => setFailure(e.message))}
             >
-              Aggiorna ora
+              Scarica
             </button>
           </div>
         )}

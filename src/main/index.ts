@@ -3,11 +3,27 @@ import { join } from 'node:path'
 import { setupIpc } from './ipc'
 import { setupMenu } from './menu'
 import { HIDDEN, loadOptions } from './settings'
+import { justUpdated, readyVersion, updateHidden } from './update'
 import icon from '../../build/icon.png?asset'
 
 let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
+let writing = false
+let updating: NodeJS.Timeout | null = null
+/** Appena ripartita da un aggiornamento: se non è riuscito, non si riprova finché non la apre qualcuno. */
+let tried = false
+// Il tempo di finire quello che si stava facendo, o di riaprire la finestra chiusa per sbaglio.
+const CALM = app.isPackaged ? 30_000 : 500
+
+/** Versione nuova pronta e finestra nascosta: è il momento buono, se non c'è una mail iniziata. */
+function updateIfHidden(): void {
+  if (updating) clearTimeout(updating)
+  updating = setTimeout(() => {
+    updating = null
+    if (!tried && tray && win && !win.isVisible() && !writing && readyVersion()) updateHidden()
+  }, CALM)
+}
 
 /** "Sempre pronta": un'icona vicino all'orologio, perché la finestra può essere chiusa. Su Mac c'è il Dock. */
 function updateTray(): void {
@@ -29,6 +45,7 @@ function updateTray(): void {
 }
 
 function show(): void {
+  tried = false
   if (!win) return createWindow()
   if (win.isMinimized()) win.restore()
   if (!win.isVisible()) win.maximize()
@@ -63,6 +80,7 @@ function createWindow(hidden = false): void {
     if (quitting || !tray) return
     event.preventDefault()
     win?.hide()
+    updateIfHidden()
   })
   win.on('query-session-end', () => {
     quitting = true
@@ -113,9 +131,17 @@ if (!app.requestSingleInstanceLock()) {
     // Windows mostra gli avvisi solo a nome di un programma che conosce.
     app.setAppUserModelId(app.isPackaged ? 'it.posta.app' : process.execPath)
     setupMenu(app.isPackaged)
-    setupIpc({ show, tell: (event, value) => win?.webContents.send(event, value), options: updateTray })
+    setupIpc({
+      show,
+      tell: (event, value) => win?.webContents.send(event, value),
+      options: updateTray,
+      writing: (on) => (writing = on),
+      updateReady: updateIfHidden
+    })
     updateTray()
-    createWindow(tray !== null && process.argv.includes(HIDDEN))
+    tried = justUpdated()
+    const alone = tried || process.argv.includes(HIDDEN)
+    createWindow(tray !== null && alone)
     // Mac: clic sull'icona nel Dock dopo aver chiuso la finestra.
     app.on('activate', () => {
       if (!win) createWindow()

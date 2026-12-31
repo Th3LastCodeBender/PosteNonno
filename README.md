@@ -44,6 +44,12 @@ da Posta in arrivo, le etichette sono quelle di Gmail, "Elimina" sposta nel cest
 per sempre dall'app; Gmail svuota da solo il cestino dopo 30 giorni.
 La password e la copia locale delle mail restano sul computer, cifrate dal sistema.
 
+### Richieste e pause
+
+Le mail già viste, i testi letti e gli indirizzi restano nella copia locale: a Gmail e Yahoo si chiede solo
+quello che manca. Se un servizio rifiuta il collegamento, Posta aspetta prima di riprovare (fino a due ore),
+anche se viene chiusa e riaperta; intanto si leggono le mail già scaricate.
+
 ## Lavorare con le mail
 
 Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina),
@@ -74,8 +80,8 @@ Per pubblicare una versione nuova, con tutto già salvato in un commit:
     make pubblica
 
 Aumenta il numero di versione e manda il tag a GitHub, che prepara gli installer e li mette in Releases.
-Su Windows chi ha già Posta installata la scarica da sola e vede "Aggiorna ora". Su Mac il pulsante apre
-la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
+Su Windows chi ha già Posta installata la scarica da sola appena la apre e la installa quando la chiude; con
+"Tieni Posta sempre pronta" si aggiorna a finestra chiusa. Su Mac un pulsante apre la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
 
 Gli installer non sono firmati: la prima volta Windows chiede conferma ("Ulteriori informazioni" >
 "Esegui comunque"). Chi controlla l'account GitHub controlla gli aggiornamenti: tieni attiva la verifica in

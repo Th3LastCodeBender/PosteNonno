@@ -117,9 +117,11 @@ export interface PostaApi {
   setOptions: (options: Options) => Promise<Result<Options>>
   /** Colora di scuro anche la cornice della finestra. */
   setDark: (dark: boolean) => Promise<Result<void>>
-  /** Versione nuova già pronta, o vuoto. */
+  /** Solo su Mac: versione nuova da scaricare a mano, o vuoto. */
   readyVersion: () => Promise<Result<string>>
-  installUpdate: () => Promise<Result<void>>
+  openUpdatePage: () => Promise<Result<void>>
+  /** Con una mail iniziata Posta non si aggiorna. */
+  writing: (on: boolean) => Promise<Result<void>>
   /** Tornano la funzione per smettere di ascoltare. */
   onNews: (listen: () => void) => () => void
   onOpen: (listen: (mail: Mail) => void) => () => void

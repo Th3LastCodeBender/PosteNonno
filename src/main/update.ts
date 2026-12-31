@@ -1,8 +1,10 @@
 import { app, net, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 // Le versioni nuove sono quelle pubblicate su GitHub. Su Windows si scaricano da sole e si installano
-// con un clic. Su Mac servirebbe la firma di Apple: lì si apre solo la pagina da cui scaricarle.
+// quando si chiude Posta, senza chiedere niente. Su Mac servirebbe la firma di Apple: lì si apre solo la pagina da cui scaricarle.
 
 const PAGE = 'https://github.com/Th3LastCodeBender/PosteNonno/releases/latest'
 const LATEST = 'https://api.github.com/repos/Th3LastCodeBender/PosteNonno/releases/latest'
@@ -41,13 +43,31 @@ export function watchUpdates(onReady: (version: string) => void): void {
     }
   }
   const run = () => void check().catch(() => undefined)
-  // Prima la posta, poi gli aggiornamenti.
-  setTimeout(run, test ? 0 : 20_000)
+  run()
   setInterval(run, EVERY)
 }
 
-export async function installUpdate(): Promise<void> {
-  if (!ready) return
-  if (process.platform === 'win32') autoUpdater.quitAndInstall(true, true)
-  else await shell.openExternal(PAGE)
+/** Mac: apre la pagina da cui scaricarla. */
+export async function openUpdatePage(): Promise<void> {
+  if (ready) await shell.openExternal(PAGE)
+}
+
+const mark = () => join(app.getPath('userData'), 'aggiornata')
+
+/** "Sempre pronta" non si chiude mai: si aggiorna mentre la finestra è chiusa e riparte senza mostrarsi. */
+export function updateHidden(): void {
+  if (!ready || process.platform !== 'win32') return
+  writeFileSync(mark(), '')
+  autoUpdater.quitAndInstall(true, true)
+}
+
+/** È ripartita da sola dopo un aggiornamento? Vale solo per pochi minuti, se no è stata aperta da chi la usa. */
+export function justUpdated(): boolean {
+  try {
+    const { mtimeMs } = statSync(mark())
+    rmSync(mark(), { force: true })
+    return Date.now() - mtimeMs < 3 * 60_000
+  } catch {
+    return false
+  }
 }

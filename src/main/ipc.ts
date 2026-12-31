@@ -14,7 +14,7 @@ import { watch } from './notify'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 import { loadOptions, saveOptions } from './settings'
-import { installUpdate, readyVersion, watchUpdates } from './update'
+import { openUpdatePage, readyVersion, watchUpdates } from './update'
 import { Yahoo } from './yahoo'
 
 /** Quello che la finestra deve saper fare per il resto del programma. */
@@ -23,6 +23,9 @@ export interface Screen {
   tell: (event: string, value?: unknown) => void
   /** Impostazioni cambiate. */
   options: () => void
+  /** C'è una mail iniziata. */
+  writing: (on: boolean) => void
+  updateReady: () => void
 }
 
 // Gli altri tipi (programmi, script) si possono solo salvare.
@@ -261,7 +264,10 @@ export function setupIpc(screen: Screen): void {
       if (mail) screen.tell('open', mail)
     }
   )
-  watchUpdates((version) => screen.tell('update', version))
+  // Su Windows fa tutto da sola: niente da leggere e niente da premere.
+  const byHand = process.platform !== 'win32'
+  watchUpdates((version) => (byHand ? screen.tell('update', version) : screen.updateReady()))
+  handle('writing', (on) => screen.writing(on === true))
   handle('options', loadOptions)
   handle('setDark', (dark) => {
     nativeTheme.themeSource = dark === true ? 'dark' : 'light'
@@ -271,8 +277,8 @@ export function setupIpc(screen: Screen): void {
     screen.options()
     return saved
   })
-  handle('readyVersion', readyVersion)
-  handle('installUpdate', installUpdate)
+  handle('readyVersion', () => (byHand ? readyVersion() : ''))
+  handle('openUpdatePage', openUpdatePage)
 
   const save = () => saveAccounts([...boxes.values()].map((b) => b.account))
   handle('accounts', infos)
