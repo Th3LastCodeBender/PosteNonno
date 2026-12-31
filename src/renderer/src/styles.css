@@ -223,6 +223,14 @@ main > * { max-width: 72rem; }
 .settings-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .modal h3 { margin: 1.5rem 0 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); font-size: 1.05rem; }
 .modal h2 + h3 { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Largo e basso: due colonne, una sola se la finestra è stretta. */
+.modal:has(> .settings) { width: min(78rem, 94vw); }
+.settings { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; }
+.settings section { flex: 1 1 22rem; min-width: 0; }
+.settings section:last-child { flex: 1.3 1 30rem; }
+.toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18.5rem, 100%), 1fr)); gap: 0 1.5rem; }
+.settings section > h3:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.settings section > :last-child { margin-bottom: 0; }
 .setting-name { margin: 0 0 0.4rem; font-weight: 600; }
 .modal .switch { flex-wrap: wrap; margin-bottom: 1rem; }
 .check input[role='switch'] { appearance: none; position: relative; width: 2.9rem; height: 1.6rem; padding: 0; border: 1px solid var(--border); border-radius: 1rem; background: var(--track); cursor: pointer; }

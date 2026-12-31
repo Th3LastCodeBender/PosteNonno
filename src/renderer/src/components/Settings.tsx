@@ -153,131 +153,139 @@ export function Settings(p: Props) {
 
   return (
     <Modal title="Impostazioni" movable onClose={close}>
-      <h3>Caselle</h3>
-      {real ? (
-        <>
-          {accounts.length > 1 && (
-            <div className="switch" role="group" aria-label="Caselle">
-              <button aria-pressed={p.only === null} disabled={p.writing} onClick={() => p.onOnly(null)}>
-                Tutte
-              </button>
-              {accounts.map((a) => (
-                <button
-                  key={a.email}
-                  title={a.email}
-                  aria-pressed={p.only === a.email}
-                  disabled={p.writing}
-                  onClick={() => p.onOnly(a.email)}
-                >
-                  {p.boxName(a)}
-                </button>
-              ))}
-            </div>
-          )}
-          <ul className="accounts">
-            {accounts.map((a) => (
-              <li key={a.email}>
-                <span>
-                  {a.email}
-                  <small>{KIND_NAMES[a.kind]}</small>
-                </span>
-                <button className="btn danger" disabled={p.writing} aria-label={`Scollega ${a.email}`} onClick={() => p.onRemove(a)}>
-                  Scollega
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="settings-row">
-            <button className="btn" disabled={p.loading} onClick={p.onRefresh}>
-              {p.loading ? 'Aggiorno…' : 'Aggiorna'}
-            </button>
-            <button className="btn" disabled={p.writing} onClick={p.onAdd}>
-              Aggiungi casella
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p>Versione di prova: mail finte.</p>
-          <button className="btn primary" disabled={p.writing} onClick={p.onAdd}>
-            Collega la posta
-          </button>
-        </>
-      )}
-
-      <h3>Aspetto</h3>
-      <p className="setting-name">Caratteri</p>
-      <div className="switch" role="group" aria-label="Caratteri">
-        {TEXT_NAMES.map(([size, name]) => (
-          <button key={size} aria-pressed={look.textSize === size} onClick={() => onLook({ textSize: size })}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <Toggle on={look.dark} onChange={(dark) => onLook({ dark })}>
-        Tema scuro
-      </Toggle>
-      <Toggle on={look.tabs} onChange={(tabs) => onLook({ tabs })}>
-        Filtri
-      </Toggle>
-      {look.tabs && (
-        <Toggle on={look.moreTabs} onChange={(moreTabs) => onLook({ moreTabs })}>
-          Social e Aggiornamenti
-        </Toggle>
-      )}
-      <Toggle on={look.labels} onChange={(labels) => onLook({ labels })}>
-        Etichette
-      </Toggle>
-      <Toggle on={look.selectAll} onChange={(selectAll) => onLook({ selectAll })}>
-        Seleziona tutte
-      </Toggle>
-      <Toggle on={look.titles} onChange={(titles) => onLook({ titles })}>
-        Titoli delle colonne
-      </Toggle>
-      <Toggle on={look.lessons} onChange={(lessons) => onLook({ lessons })}>
-        Tutorial
-      </Toggle>
-      <Toggle on={look.writeInMenu} onChange={(writeInMenu) => onLook({ writeInMenu })}>
-        Scrivi nuova email sopra Ricevute
-      </Toggle>
-
-      {real && (
-        <>
-          <Toggle on={p.images} onChange={p.onImages}>
-            Foto dei mittenti
-          </Toggle>
-          {options && (
+      <div className="settings">
+        <section>
+          <h3>Caselle</h3>
+          {real ? (
             <>
-              <h3>Avvisi</h3>
-              <Toggle on={options.notify} onChange={(notify) => choose({ notify })}>
-                Avvisa delle mail nuove
-              </Toggle>
-              <Toggle on={options.stay} onChange={(stay) => choose({ stay })}>
-                Posta sempre accesa
-              </Toggle>
+              {accounts.length > 1 && (
+                <div className="switch" role="group" aria-label="Caselle">
+                  <button aria-pressed={p.only === null} disabled={p.writing} onClick={() => p.onOnly(null)}>
+                    Tutte
+                  </button>
+                  {accounts.map((a) => (
+                    <button
+                      key={a.email}
+                      title={a.email}
+                      aria-pressed={p.only === a.email}
+                      disabled={p.writing}
+                      onClick={() => p.onOnly(a.email)}
+                    >
+                      {p.boxName(a)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ul className="accounts">
+                {accounts.map((a) => (
+                  <li key={a.email}>
+                    <span>
+                      {a.email}
+                      <small>{KIND_NAMES[a.kind]}</small>
+                    </span>
+                    <button className="btn danger" disabled={p.writing} aria-label={`Scollega ${a.email}`} onClick={() => p.onRemove(a)}>
+                      Scollega
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="settings-row">
+                <button className="btn" disabled={p.loading} onClick={p.onRefresh}>
+                  {p.loading ? 'Aggiorno…' : 'Aggiorna'}
+                </button>
+                <button className="btn" disabled={p.writing} onClick={p.onAdd}>
+                  Aggiungi casella
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>Versione di prova: mail finte.</p>
+              <button className="btn primary" disabled={p.writing} onClick={p.onAdd}>
+                Collega la posta
+              </button>
             </>
           )}
-          <h3>Il tuo nome</h3>
-          <input
-            className="name"
-            aria-label="Il tuo nome"
-            maxLength={80}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onBlur={() => void saveName().catch(failed)}
-          />
-        </>
-      )}
-      {!p.helper && (
-        <>
-          <h3>Aiuto a distanza</h3>
-          <button className="btn" onClick={() => void window.posta.openAnyDeskPage()}>
-            Scarica AnyDesk
-          </button>
-        </>
-      )}
-      {version && <h3>Versione {version}</h3>}
-      <Update writing={p.writing} />
+          {real && (
+            <>
+              <h3>Il tuo nome</h3>
+              <input
+                className="name"
+                aria-label="Il tuo nome"
+                maxLength={80}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onBlur={() => void saveName().catch(failed)}
+              />
+              {options && (
+                <>
+                  <h3>Avvisi</h3>
+                  <Toggle on={options.notify} onChange={(notify) => choose({ notify })}>
+                    Avvisa delle mail nuove
+                  </Toggle>
+                  <Toggle on={options.stay} onChange={(stay) => choose({ stay })}>
+                    Posta sempre accesa
+                  </Toggle>
+                </>
+              )}
+            </>
+          )}
+        </section>
+        <section>
+          <h3>Aspetto</h3>
+          <p className="setting-name">Caratteri</p>
+          <div className="switch" role="group" aria-label="Caratteri">
+            {TEXT_NAMES.map(([size, name]) => (
+              <button key={size} aria-pressed={look.textSize === size} onClick={() => onLook({ textSize: size })}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="toggles">
+            <Toggle on={look.dark} onChange={(dark) => onLook({ dark })}>
+              Tema scuro
+            </Toggle>
+            <Toggle on={look.tabs} onChange={(tabs) => onLook({ tabs })}>
+              Filtri
+            </Toggle>
+            {look.tabs && (
+              <Toggle on={look.moreTabs} onChange={(moreTabs) => onLook({ moreTabs })}>
+                Social e Aggiornamenti
+              </Toggle>
+            )}
+            <Toggle on={look.labels} onChange={(labels) => onLook({ labels })}>
+              Etichette
+            </Toggle>
+            <Toggle on={look.selectAll} onChange={(selectAll) => onLook({ selectAll })}>
+              Seleziona tutte
+            </Toggle>
+            <Toggle on={look.titles} onChange={(titles) => onLook({ titles })}>
+              Titoli delle colonne
+            </Toggle>
+            <Toggle on={look.lessons} onChange={(lessons) => onLook({ lessons })}>
+              Tutorial
+            </Toggle>
+            <Toggle on={look.writeInMenu} onChange={(writeInMenu) => onLook({ writeInMenu })}>
+              Scrivi nuova email sopra Ricevute
+            </Toggle>
+            {real && (
+              <Toggle on={p.images} onChange={p.onImages}>
+                Foto dei mittenti
+              </Toggle>
+            )}
+          </div>
+          {!p.helper && (
+            <>
+              <h3>Aiuto a distanza</h3>
+              <button className="btn" onClick={() => void window.posta.openAnyDeskPage()}>
+                Scarica AnyDesk
+              </button>
+            </>
+          )}
+          {version && <h3>Versione {version}</h3>}
+          <Update writing={p.writing} />
+        </section>
+      </div>
       {error && (
         <p className="error failure" role="alert">
           {error}
