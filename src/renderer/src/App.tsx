@@ -99,7 +99,7 @@ export function App() {
   const [filter, setFilter] = useState<string | null>(null)
   // null: tutte le schede insieme.
   const [pickedTab, setTab] = useState<Tab | null>('primary')
-  // Con i filtri nascosti si vedono tutte, altrimenti le Reclame sarebbero introvabili.
+  // Con i filtri nascosti si vedono tutte, altrimenti le Reclam sarebbero introvabili.
   const tab = showTabs ? pickedTab : null
   const TABS = (Object.keys(TAB_NAMES) as Tab[]).filter((t) => moreTabs || t === 'primary' || t === 'promotions')
   /** Il filtro in cui si vede una mail: senza il loro, Social e Aggiornamenti stanno in Principale. */

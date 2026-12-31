@@ -139,7 +139,7 @@ export function Settings(p: Props) {
       </Toggle>
       <Toggle on={look.tabs} onChange={(tabs) => onLook({ tabs })}>
         Mostra i filtri sotto Ricevute
-        <small>Principale, Reclame e Tutte.</small>
+        <small>Principale, Reclam e Tutte.</small>
       </Toggle>
       {look.tabs && (
         <Toggle on={look.moreTabs} onChange={(moreTabs) => onLook({ moreTabs })}>
@@ -184,7 +184,7 @@ export function Settings(p: Props) {
             <>
               <Toggle on={options.notify} onChange={(notify) => setOptions({ ...options, notify })}>
                 Avvisami quando arriva una mail
-                <small>Non per Reclame e Social.</small>
+                <small>Non per Reclam e Social.</small>
               </Toggle>
               <Toggle on={options.stay} onChange={(stay) => setOptions({ ...options, stay })}>
                 Tieni Posta sempre pronta

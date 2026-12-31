@@ -38,7 +38,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
     await btn('Archivia').click(); assert.equal(await p.locator('dialog').count(), 0)
     assert.equal(await p.locator('.list .row').count(), 3)
     await btn('Annulla').click(); assert.equal(await p.locator('.list .row').count(), 4); ok('archivia + annulla')
-    assert.deepEqual(await p.locator('.chips .chip').evaluateAll((all) => all.map((c) => c.childNodes[0].textContent)), ['Principale', 'Reclame', 'Tutte']); await btn('Reclame').click(); assert.equal(await p.locator('.list .row').count(), 1); await btn('Tutte').click(); assert.equal(await p.locator('.list .row').count(), 5)
+    assert.deepEqual(await p.locator('.chips .chip').evaluateAll((all) => all.map((c) => c.childNodes[0].textContent)), ['Principale', 'Reclam', 'Tutte']); await btn('Reclam').click(); assert.equal(await p.locator('.list .row').count(), 1); await btn('Tutte').click(); assert.equal(await p.locator('.list .row').count(), 5)
     await btn('Principale, 1 da leggere').click(); ok('schede')
     await btn('Segna da leggere: Il suo estratto conto è disponibile').click(); assert.equal(await p.locator('.new').count(), 2)
     await btn('Segna come letta: Il suo estratto conto è disponibile').click(); assert.equal(await p.locator('.new').count(), 1)

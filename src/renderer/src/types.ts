@@ -165,12 +165,12 @@ export interface PostaApi {
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
 }
 
-/** Ricevute senza le reclame: Principale quando Social e Aggiornamenti non hanno un filtro loro. */
+/** Ricevute senza le Reclam: Principale quando Social e Aggiornamenti non hanno un filtro loro. */
 export const MAIN = 'main'
 
 export const TAB_NAMES: Record<Tab, string> = {
   primary: 'Principale',
-  promotions: 'Reclame',
+  promotions: 'Reclam',
   social: 'Social',
   updates: 'Aggiornamenti'
 }

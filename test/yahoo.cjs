@@ -162,7 +162,7 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     const skew = await p.evaluate(() => { const x = (r, s) => r.querySelector(s).getBoundingClientRect().left; const h = document.querySelector('.head .row'); return Math.max(...[...document.querySelectorAll('.list .row')].flatMap((r) => ['.who', '.box', '.content', '.docs'].map((s) => Math.abs(x(r, s) - x(h, s))))) })
     assert(skew < 1); ok('ordine per data, colonna Casella allineata, da leggere sommate')
     await only('Yahoo'); await p.getByRole('heading', { name: 'Ricevute · Yahoo' }).waitFor(); await rows(2); await only('Gmail'); await rows(2); await p.getByText('Perché no').waitFor(); await only('Tutte le caselle'); await rows(4)
-    await btn('Reclame').click(); await p.getByText('Nessuna mail in Reclame').waitFor(); await btn('Principale, 3 da leggere').click(); ok('una casella alla volta')
+    await btn('Reclam').click(); await p.getByText('Nessuna mail in Reclam').waitFor(); await btn('Principale, 3 da leggere').click(); ok('una casella alla volta')
     await row('Saluti dal mare').locator('.row').click(); await p.getByText('Qui si sta bene').waitFor(); await p.getByText('Casella: nonno@yahoo.example').waitFor(); await until(() => mare.seen); ok('mail di Yahoo aperta e segnata letta')
     await btn('Rispondi').click(); assert.equal(await p.getByLabel('Da', { exact: true }).inputValue(), 'nonno@yahoo.example')
     await p.getByLabel('Messaggio').fill('Divertiti'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })

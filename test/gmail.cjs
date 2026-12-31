@@ -136,7 +136,7 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     await app.close(); [app, p] = await start()
     await p.locator('.list .row').first().waitFor(); await btn('Impostazioni').click(); await btn('Scollega io@gmail.example').waitFor(); await btn('Chiudi senza salvare').click(); ok('casella ricordata al riavvio, anche dalla versione vecchia')
     MAILS[2].tab = 'promotions'; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.getByText('Nessuna mail in Principale').waitFor()
-    await btn('Reclame').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.list .row').first().waitFor()
+    await btn('Reclam').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.list .row').first().waitFor()
     MAILS[2].tab = undefined; await btn('Principale').click(); await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.getByText('Perché no').waitFor(); ok('schede di Gmail')
     MAILS[2].tab = 'updates'; MAILS[2].seen = false; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await btn('Principale, 1 da leggere').waitFor(); await p.getByText('Perché no').waitFor(); assert.equal(await btn('Social').count(), 0)
     await btn('Impostazioni').click(); await p.getByLabel('Mostra anche Social e Aggiornamenti').check(); await btn('Chiudi senza salvare').click(); await p.getByText('Nessuna mail in Principale').waitFor(); await btn('Aggiornamenti, 1 da leggere').click(); await p.getByText('Perché no').waitFor()
