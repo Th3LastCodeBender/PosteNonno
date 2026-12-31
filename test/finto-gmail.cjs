@@ -5,8 +5,11 @@ const env = (subject, name, box) => `("Wed, 30 Dec 2026 09:00:00 +0100" "${subje
 const pdf = '("APPLICATION" "PDF" ("NAME" "Modulo.pdf") NIL NIL "BASE64" 40 NIL ("ATTACHMENT" ("FILENAME" "Modulo.pdf")) NIL)'
 const exe = '("APPLICATION" "OCTET-STREAM" ("NAME" "gioco.exe") NIL NIL "BASE64" 40 NIL ("ATTACHMENT" ("FILENAME" "gioco.exe")) NIL)'
 const text = (sub, n) => `("TEXT" "${sub}" ("CHARSET" "UTF-8") NIL NIL "8BIT" ${n} 1 NIL NIL NIL)`
+const LINKS = '<div style="display:none">Testo nascosto</div><p>Testo della bolletta</p><table><tr><td><a href="https://clic.example/' + 'a1b2'.repeat(60) + '"><p>Paga ora</p></a></td></tr></table>' +
+  '<p>Sito: <a href="http://altrove.example/x">www.banca.example</a></p><a href="https://foto.example/"><img src="http://spia.example/y.png" alt="Vedi le foto"></a><a href="https://vuoto.example/"><img src="http://spia.example/z.png"></a>' +
+  '<p><a href="mailto:luce@prova.example?subject=Aiuto">Scrivici</a> <a href="javascript:x()">Trucco</a></p>'
 const MAILS = {
-  1: { labels: '', flags: '\\Seen', env: env('Vecchia bolletta', 'Luce', 'luce'), body: `(${text('PLAIN', 20)}${pdf} "MIXED" NIL NIL NIL)`, parts: { 1: 'Testo della bolletta', 2: PDF.toString('base64') } },
+  1: { labels: '', flags: '\\Seen', env: env('Vecchia bolletta', 'Luce', 'luce'), body: `((${text('PLAIN', 20)}${text('HTML', 20)} "ALTERNATIVE" NIL NIL NIL)${pdf} "MIXED" NIL NIL NIL)`, parts: { 1.1: 'Testo della bolletta https://clic.example/' + 'a1b2'.repeat(60), 1.2: LINKS, 2: PDF.toString('base64') } },
   2: { labels: '"\\\\Inbox"', flags: '\\Seen', env: env('=?UTF-8?Q?Perch=C3=A9_no?=', 'Giulia', 'giulia'), body: text('HTML', 90), parts: { 1: '<p>Ciao <b>nonno</b></p><img src="http://spia.example/x.png"><script>x()</script>' } },
   3: { labels: '"\\\\Inbox"', flags: '', env: env('Modulo da firmare', 'Comune', 'comune'), body: `((${text('PLAIN', 30)}${text('HTML', 30)} "ALTERNATIVE" NIL NIL NIL)${pdf}${exe} "MIXED" NIL NIL NIL)`, parts: { 1.1: 'Città: firmi il modulo', 1.2: '<p>no</p>', 2: PDF.toString('base64'), 3: 'TVo=' } }
 }

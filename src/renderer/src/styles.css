@@ -7,6 +7,7 @@
   --accent: #1f5c4a;
   --accent-soft: #dfeae3;
   --danger: #a1301f;
+  --link: #1558b0;
   --accent-strong: #174838;
   --on-accent: #fff;
   --field: #fff;
@@ -31,6 +32,7 @@
   --accent: #7cc4a8;
   --accent-soft: #294339;
   --danger: #f3978a;
+  --link: #8fbdf7;
   --accent-strong: #98d6be;
   --on-accent: #10201a;
   --field: #28322d;
@@ -180,6 +182,8 @@ main > * { max-width: 72rem; }
 .meta { margin: 0 0 1.5rem; color: var(--soft); }
 .meta strong { color: var(--ink); }
 .body { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.08rem; line-height: 1.6; }
+.body a { color: var(--link); text-decoration: underline; text-underline-offset: 0.15em; }
+.body a:hover { text-decoration-thickness: 2px; }
 .answer { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2rem 0; }
 .answer .btn { min-height: 3.2rem; padding-inline: 1.5rem; }
 

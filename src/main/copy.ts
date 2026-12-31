@@ -36,6 +36,8 @@ interface Copy {
 
 const MAX_BODIES = 300
 const MAX_LENGTH = 200_000
+/** Davanti ai testi letti da quando si tengono i link. */
+const WITH_LINKS = '\uE003'
 const file = () => join(app.getPath('userData'), 'copia.bin')
 const empty = (): Copy => ({ boxes: {}, contacts: [], contactsAt: 0, avatars: {} })
 
@@ -80,10 +82,18 @@ export function keepBox(email: string, change: (box: Box) => void): void {
   keep((c) => change((c.boxes[email] ??= { lists: {}, bodies: {}, categories: [] })))
 }
 
+/** old: letto da una versione che buttava via i link. */
+export function bodyOf(email: string, gid: string): { body: string; old: boolean } | null {
+  const saved = box(email).bodies[gid]
+  if (saved === undefined) return null
+  const old = !saved.startsWith(WITH_LINKS)
+  return { body: old ? saved : saved.slice(1), old }
+}
+
 export function keepBody(email: string, gid: string, body: string): void {
   if (body.length > MAX_LENGTH) return
   keepBox(email, (c) => {
-    c.bodies[gid] = body
+    c.bodies[gid] = WITH_LINKS + body
     // Le chiavi numeriche lunghe restano in ordine di inserimento: escono le più vecchie.
     for (const old of Object.keys(c.bodies).slice(0, -MAX_BODIES)) delete c.bodies[old]
   })

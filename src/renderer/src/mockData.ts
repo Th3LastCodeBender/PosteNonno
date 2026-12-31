@@ -30,7 +30,7 @@ const seeds: Seed[] = [
     from: 'Banca Esempio',
     address: 'avvisi@banca.example',
     subject: 'Il suo estratto conto è disponibile',
-    body: 'Gentile cliente,\n\nin allegato trova l’estratto conto del quarto trimestre.\n\nCordiali saluti',
+    body: 'Gentile cliente,\n\nin allegato trova l’estratto conto del quarto trimestre.\n\nSi trova anche su https://www.banca.example/area-clienti/documenti/2026/t4?codice=8f3a91c7d2&origine=mail.\n\nCordiali saluti',
     date: '2026-12-28T16:40:00',
     attachments: [{ name: 'Estratto conto T4 2026.pdf', size: '310 KB' }]
   },

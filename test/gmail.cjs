@@ -126,6 +126,14 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     await nav('Cestino'); await p.getByText('Il cestino è vuoto.').waitFor()
     await p.getByLabel('Cerca').fill('bolletta'); await p.getByText('Vecchia bolletta').waitFor()
     await p.locator('.list .row').first().click(); await p.getByText('Testo della bolletta').waitFor(); ok('ricerca')
+    assert.deepEqual(await p.locator('.body a').allInnerTexts(), ['Paga ora', 'altrove.example/x', 'Vedi le foto', 'Scrivici'])
+    const shown = await p.locator('.body').innerText(); assert(!/https?:|a1b2|nascosto|[\uE000-\uE003]/.test(shown)); assert.match(shown, /Trucco/); await p.screenshot({ path: path.join(shots, 'gmail-7-link.png') })
+    await app.evaluate(({ shell }) => { globalThis.pagine = []; shell.openExternal = async (u) => { globalThis.pagine.push(u) } })
+    await p.getByRole('link', { name: 'Paga ora' }).click(); await p.getByRole('link', { name: 'Vedi le foto' }).click(); await p.waitForTimeout(300)
+    assert.deepEqual(await app.evaluate(() => globalThis.pagine), ['https://clic.example/' + 'a1b2'.repeat(60), 'https://foto.example/']); assert.equal(app.windows().length, 1); ok('link blu, con le loro parole, aperti nel browser')
+    assert.equal((await p.evaluate(() => window.posta.openLink('file:///C:/Windows/System32/calc.exe'))).ok, false); assert.equal((await app.evaluate(() => globalThis.pagine)).length, 2); ok('altri tipi di link rifiutati')
+    await p.getByRole('link', { name: 'Scrivici' }).click(); assert.equal(await p.getByLabel('A chi').inputValue(), 'luce@prova.example'); assert.equal(await p.getByLabel('Oggetto').inputValue(), 'Aiuto')
+    await btn('Indietro').click(); if (await btn('Butta via').count()) await btn('Butta via').click(); await p.getByRole('link', { name: 'Paga ora' }).waitFor(); ok('indirizzo di posta: si scrive da Posta')
     assert(!fs.readFileSync(path.join(dir, 'casella.bin')).includes('abcdefgh')); ok('password cifrata su disco')
     // Il file di chi usava la versione con una casella sola deve funzionare ancora.
     await app.evaluate(({ safeStorage }, file) => {
@@ -133,7 +141,14 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
       const [{ email, password, name }] = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))
       fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify({ email, password, name })))
     }, path.join(dir, 'casella.bin'))
+    // Un testo letto da una versione vecchia, senza link.
+    await p.waitForTimeout(3300); await app.evaluate(({ safeStorage }, file) => {
+      const fs = process.getBuiltinModule('fs'), copia = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))
+      for (const k of Object.keys(copia.boxes['io@gmail.example'].bodies)) if (k.endsWith('1')) copia.boxes['io@gmail.example'].bodies[k] = 'testo vecchio'
+      fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify(copia)))
+    }, path.join(dir, 'copia.bin'))
     await app.close(); [app, p] = await start()
+    await nav('Archivio'); await p.getByText('Vecchia bolletta').click(); await p.getByRole('link', { name: 'Paga ora' }).waitFor(); assert.equal(await p.getByText('testo vecchio').count(), 0); await nav('Ricevute'); ok('mail lette da una versione vecchia: i link compaiono')
     await p.locator('.list .row').first().waitFor(); await btn('Impostazioni').click(); await btn('Scollega io@gmail.example').waitFor(); await btn('Chiudi senza salvare').click(); ok('casella ricordata al riavvio, anche dalla versione vecchia')
     MAILS[2].tab = 'promotions'; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.getByText('Nessuna mail in Principale').waitFor()
     await btn('Reclam').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.list .row').first().waitFor()

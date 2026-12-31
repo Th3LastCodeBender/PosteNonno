@@ -40,6 +40,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
     await btn('Annulla').click(); assert.equal(await p.locator('.list .row').count(), 4); ok('archivia + annulla')
     assert.deepEqual(await p.locator('.chips .chip').evaluateAll((all) => all.map((c) => c.childNodes[0].textContent)), ['Principale', 'Reclam', 'Tutte']); await btn('Reclam').click(); assert.equal(await p.locator('.list .row').count(), 1); await btn('Tutte').click(); assert.equal(await p.locator('.list .row').count(), 5)
     await btn('Principale, 1 da leggere').click(); ok('schede')
+    await p.getByText('Il suo estratto conto').click(); assert.deepEqual(await p.locator('.body a').allInnerTexts(), ['banca.example']); assert.match(await p.locator('.body').innerText(), /anche su banca\.example\.\n/); await shot('27-link'); await btn('Indietro').click(); ok('indirizzo lungo accorciato')
     await btn('Segna da leggere: Il suo estratto conto è disponibile').click(); assert.equal(await p.locator('.new').count(), 2)
     await btn('Segna come letta: Il suo estratto conto è disponibile').click(); assert.equal(await p.locator('.new').count(), 1)
     const quick = p.locator('.line', { hasText: 'Studio Medico' }).locator('.quick'), seen = () => quick.evaluate((e) => getComputedStyle(e).opacity)

@@ -1,8 +1,9 @@
 import { app } from 'electron'
-import { convert } from 'html-to-text'
+import { convert, type DomNode, type FormatCallback } from 'html-to-text'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject } from 'imapflow'
 import type { Readable } from 'node:stream'
 import { KIND_NAMES, type Attachment, type Contact, type Folder, type Mail, type Move, type Tab } from '../renderer/src/types'
+import { clean, closeLink, openLink, safeLink, tidy } from '../renderer/src/links'
 import type { Account } from './account'
 import type { Box, Head, Pause } from './copy'
 
@@ -49,8 +50,15 @@ const offline = (error: unknown) => /^(ENOTFOUND|EAI_AGAIN|ENET\w+|EHOST\w+)$/.t
 export const GONE = 'Questa mail non c’è più.'
 const UNKNOWN = 'Qualcosa non ha funzionato. Riprova tra poco.'
 
+interface Text {
+  part: string
+  html: boolean
+  /** Lo stesso testo con la grafica, se c'è. */
+  rich?: Text[]
+}
+
 interface Contents {
-  texts: { part: string; html: boolean }[]
+  texts: Text[]
   files: Attachment[]
 }
 
@@ -63,7 +71,10 @@ function contents(node: MessageStructureObject | undefined, parent = ''): Conten
     if (type !== 'multipart/alternative') return { texts: children.flatMap((c) => c.texts), files }
     // Stesso testo in più versioni: si preferisce quella semplice.
     const versions = children.map((c) => c.texts).filter((t) => t.length > 0)
-    return { texts: versions.find((t) => t.every((x) => !x.html)) ?? versions[0] ?? [], files }
+    const simple = versions.find((t) => t.every((x) => !x.html))
+    const rich = versions.find((t) => t.some((x) => x.html))
+    if (simple?.length === 1 && rich) return { texts: [{ ...simple[0]!, rich }], files }
+    return { texts: simple ?? versions[0] ?? [], files }
   }
   const part = node.part ?? '1'
   const name = node.dispositionParameters?.['filename'] ?? node.parameters?.['name']
@@ -85,15 +96,42 @@ function fileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toLocaleString('it-IT', { maximumFractionDigits: 1 })} MB`
 }
 
-/** Solo testo: niente immagini remote, che avviserebbero il mittente, e niente codice. */
+const wordsIn = (nodes: DomNode[] = []): string => nodes.map((n) => (n.type === 'text' ? (n.data ?? '') : wordsIn(n.children))).join('')
+
+/** Spesso un pulsante è solo un'immagine: vale la sua descrizione. */
+function altIn(nodes: DomNode[] = []): string {
+  for (const n of nodes) {
+    const alt = n.name === 'img' ? n.attribs?.['alt']?.trim() : altIn(n.children)
+    if (alt) return alt
+  }
+  return ''
+}
+
+const link: FormatCallback = (elem, walk, builder) => {
+  const url = safeLink(elem.attribs?.['href'] ?? '')
+  const words = wordsIn(elem.children).trim()
+  const alt = words ? '' : altIn(elem.children)
+  if (!words && !alt) return
+  if (url) builder.addInline(openLink(url), { noWordTransform: true })
+  if (words) walk(elem.children, builder)
+  else builder.addInline(alt)
+  if (url) builder.addInline(closeLink, { noWordTransform: true })
+}
+
+/** Solo testo e link: niente immagini remote, che avviserebbero il mittente, e niente codice. */
 function plain(html: string): string {
-  return convert(html, {
+  const text = convert(clean(html), {
     wordwrap: false,
+    formatters: { link },
     selectors: [
       { selector: 'img', format: 'skip' },
-      { selector: 'a', options: { hideLinkHrefIfSameAsText: true, ignoreHref: true } }
+      // Testo nascosto, che le altre app non mostrano.
+      { selector: '[style*="display:none"]', format: 'skip' },
+      { selector: '[style*="display: none"]', format: 'skip' },
+      { selector: 'a', format: 'link' }
     ]
   })
+  return tidy(text)
 }
 
 const ROBOT = /no-?_?reply|do-?not-?reply|non-?rispondere|mailer-daemon|notification|bounce/i
@@ -414,18 +452,28 @@ export abstract class Mailbox {
     return this.onMail(gid, false, async (c, uid) => {
       const m = await c.fetchOne(String(uid), { uid: true, flags: true, bodyStructure: true }, { uid: true })
       if (!m) throw new Error(GONE)
-      const pieces: string[] = []
-      for (const { part, html } of contents(m.bodyStructure).texts) {
+      const load = async ({ part, html }: Text): Promise<string> => {
         const { content } = await c.download(String(uid), part, { uid: true, maxBytes: MAX_TEXT })
-        if (!content) continue
+        if (!content) return ''
         const chunks: Buffer[] = []
         for await (const chunk of content) chunks.push(chunk as Buffer)
         const text = Buffer.concat(chunks).toString('utf8')
-        pieces.push(html ? plain(text) : text)
+        return html ? plain(text) : clean(text)
+      }
+      const pieces: string[] = []
+      for (const item of contents(m.bodyStructure).texts) {
+        let text = await load(item)
+        // Con degli indirizzi in mezzo è meglio la versione con la grafica: lì i link hanno le loro parole.
+        if (item.rich && (!text.trim() || /https?:\/\//i.test(text))) {
+          const better: string[] = []
+          for (const other of item.rich) better.push(await load(other))
+          if (better.join('').trim()) text = better.join('\n\n')
+        }
+        pieces.push(text)
       }
       if (!m.flags?.has('\\Seen')) await c.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => false)
       this.changed()
-      return pieces.join('\n\n').replace(/\r\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim() || '(Questa mail non contiene testo.)'
+      return pieces.join('\n\n').replace(/\r\n/g, '\n').replace(/\n[ \t]*\n\s*\n/g, '\n\n').trim() || '(Questa mail non contiene testo.)'
     })
   }
 

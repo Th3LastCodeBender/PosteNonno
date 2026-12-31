@@ -13,6 +13,7 @@ import { Gmail } from './gmail'
 import { explain, type Mailbox } from './mailbox'
 import { watch } from './notify'
 import { drain, forgetPending, perform, watchPending } from './pending'
+import { safeLink } from '../renderer/src/links'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 import { loadOptions, saveOptions } from './settings'
@@ -121,14 +122,19 @@ function several<T>(value: T[]): T[] {
 async function read(id: unknown, unread: unknown): Promise<string> {
   const { box, gid } = mailOf(id)
   const { email } = box.account
-  const saved = copy.box(email).bodies[gid]
+  const saved = copy.bodyOf(email, gid)
   copy.markedInCopy(email, gid, { unread: false })
   // Il testo di una mail non cambia mai: se c'è già, al servizio si dice solo che è stata letta.
-  if (saved !== undefined) {
+  // Quelli vecchi, senza link, si rileggono una volta se c'è collegamento.
+  if (saved && !(saved.old && box.online)) {
     if (unread === true) void perform(box, { kind: 'mark', gids: [gid], folder: folderOf(String(id).split(':')[0]), unread: false }).catch(() => undefined)
-    return saved
+    return saved.body
   }
-  const body = await ask(box, (b) => b.read(gid))
+  const body = await ask(box, (b) => b.read(gid)).catch((error: unknown) => {
+    if (saved) return null
+    throw error
+  })
+  if (body === null) return saved!.body
   copy.keepBody(email, gid, body)
   return body
 }
@@ -395,6 +401,11 @@ export function setupIpc(screen: Screen): void {
   handle('stopScan', stopScan)
   handle('contacts', contacts)
   handle('avatar', (address) => avatar(String(address)))
+  handle('openLink', async (href) => {
+    const url = safeLink(String(href))
+    if (!url || url.protocol === 'mailto:') throw new Error('Questo link non si può aprire.')
+    await shell.openExternal(url.href)
+  })
   handle('passwordPage', (kind) => shell.openExternal(PASSWORD_PAGES[kindOf(kind)]))
 
   handle('openFile', async (id, part, fileName) => {

@@ -63,6 +63,9 @@ selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute
 Gmail: Principale e Reclam (le Promozioni). Social e Aggiornamenti stanno in Principale; da Impostazioni si
 può dar loro un filtro a parte.
 
+I link nelle mail sono blu e si aprono nel browser; gli indirizzi lunghi si accorciano al nome del sito. Se le parole
+di un link sono un indirizzo, si mostra quello dove porta davvero. Nello spam i link sono spenti.
+
 Le etichette di Gmail sono nel menu a sinistra. "Archivia" archivia subito, senza domande, e si può annullare;
 "Aggiungi a etichetta" fa scegliere l'etichetta e toglie la mail da Ricevute. Scrivendo il destinatario, l'app propone gli indirizzi delle ultime mille mail.
 

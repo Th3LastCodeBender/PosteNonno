@@ -159,6 +159,8 @@ export interface PostaApi {
   contacts: () => Promise<Result<Contact[]>>
   /** Immagine del mittente, vuota se non c'è. */
   avatar: (address: string) => Promise<Result<string>>
+  /** Apre una pagina web nel browser. */
+  openLink: (href: string) => Promise<Result<void>>
   /** Apre la pagina dove si crea la password per le app. */
   passwordPage: (kind: Kind) => Promise<Result<void>>
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>

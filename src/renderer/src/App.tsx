@@ -11,6 +11,7 @@ import { Modal } from './components/Modal'
 import { DEFAULT_TEXT, Settings, TEXT_SIZES, type Look } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
+import { decode, safeLink, wordsOf } from './links'
 import { mockMails, MY_ADDRESS } from './mockData'
 import { FOLDER_NAMES, KIND_NAMES, MAIN, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Folder, type Mail, type Place, type Result, type Tab } from './types'
 
@@ -314,7 +315,7 @@ export function App() {
         if (real) return m.folder !== 'trash' && m.folder !== 'spam'
         if (m.folder === 'spam' || m.folder === 'trash') return false
         const text = normalize(
-          [m.from, m.address, m.to, m.subject, m.body, ...m.attachments.map((a) => a.name)].join(' ')
+          [m.from, m.address, m.to, m.subject, wordsOf(m.body), ...m.attachments.map((a) => a.name)].join(' ')
         )
         return words.every((w) => text.includes(w))
       }
@@ -605,7 +606,18 @@ export function App() {
     setFilter(null)
   }
 
-  const quoteOf = (m: Mail) => `${longDate(m.date)}, ${m.from} ha scritto:\n\n${m.body}`
+  const openLink = (mail: Mail, href: string) => {
+    const url = safeLink(href)
+    // Un indirizzo di posta si scrive da qui, non da un altro programma.
+    if (url?.protocol === 'mailto:')
+      setDraft({ ...EMPTY_DRAFT, from: mail.account, to: decode(url.pathname), subject: url.searchParams.get('subject') ?? '' })
+    else {
+      setFailure('')
+      call(window.posta.openLink(href)).catch((e: Error) => setFailure(e.message))
+    }
+  }
+
+  const quoteOf = (m: Mail) => `${longDate(m.date)}, ${m.from} ha scritto:\n\n${wordsOf(m.body)}`
   const withPrefix = (prefix: string, subject: string) =>
     subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`
 
@@ -738,6 +750,7 @@ export function App() {
           setOpenId(null)
           mark([open], false)
         }}
+        onLink={(href) => openLink(open, href)}
         onTrash={() => trash([open])}
         onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}

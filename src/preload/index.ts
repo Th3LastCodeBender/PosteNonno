@@ -43,6 +43,7 @@ const api: PostaApi = {
   stopScan: () => ipcRenderer.invoke('stopScan'),
   contacts: () => ipcRenderer.invoke('contacts'),
   avatar: (address) => ipcRenderer.invoke('avatar', address),
+  openLink: (href) => ipcRenderer.invoke('openLink', href),
   passwordPage: (kind) => ipcRenderer.invoke('passwordPage', kind),
   openFile: (id, part, name) => ipcRenderer.invoke('openFile', id, part, name),
   saveFile: (id, part, name) => ipcRenderer.invoke('saveFile', id, part, name)
