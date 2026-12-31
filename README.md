@@ -92,7 +92,8 @@ In fondo alle Impostazioni si legge la versione.
 
 Da Impostazioni, l'ingranaggio in alto a destra, si scelgono la grandezza dei caratteri e il tema scuro, e si possono
 nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etichette (restano sulle mail),
-"Seleziona tutte" e i titoli delle colonne. La finestra si sposta trascinando il titolo.
+"Seleziona tutte" e i titoli delle colonne. "Scrivi nuova email sopra Ricevute" sposta il pulsante dalla ricerca al menu a
+sinistra. La finestra si sposta trascinando il titolo.
 
 ## Avvisi e aggiornamenti
 

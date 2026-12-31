@@ -98,6 +98,7 @@ export function App() {
   const [showLabels, setShowLabels] = useStored('mostra-etichette', true, isBool)
   const [showSelectAll, setShowSelectAll] = useStored('mostra-seleziona', true, isBool)
   const [showTitles, setShowTitles] = useStored('mostra-titoli', true, isBool)
+  const [writeInMenu, setWriteInMenu] = useStored('scrivi-nel-menu', false, isBool)
   const [folder, setFolder] = useState<Folder>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -178,6 +179,7 @@ export function App() {
     }
     if (change.selectAll !== undefined) setShowSelectAll(change.selectAll)
     if (change.titles !== undefined) setShowTitles(change.titles)
+    if (change.writeInMenu !== undefined) setWriteInMenu(change.writeInMenu)
     if (change.labels !== undefined) {
       setShowLabels(change.labels)
       // Senza etichette non si saprebbe come uscire da quella aperta.
@@ -891,10 +893,17 @@ export function App() {
     )
   }
 
+  const writeButton = (
+    <button className="write" disabled={writing} onClick={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}>
+      <Icon name="write" /> Scrivi nuova email
+    </button>
+  )
+
   return (
     <Images.Provider value={real && images}>
     <div className="app">
       <Sidebar
+        write={writeInMenu ? writeButton : null}
         folder={folder}
         unread={TABS.reduce((sum, t) => sum + unreadOf(t, everyone), 0)}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
@@ -926,11 +935,7 @@ export function App() {
           </div>
         )}
         <div className="top">
-          {!draft && (
-            <button className="write" onClick={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}>
-              <Icon name="write" /> Scrivi nuova email
-            </button>
-          )}
+          {!draft && !writeInMenu && writeButton}
           {!draft && !open && (
             <div className="search">
               <Icon name="search" />
@@ -1012,7 +1017,7 @@ export function App() {
             setDialog(null)
           }}
           writing={draft !== null}
-          look={{ textSize, dark, tabs: showTabs, moreTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles }}
+          look={{ textSize, dark, tabs: showTabs, moreTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles, writeInMenu }}
           onLook={changeLook}
           onAdd={() => setDialog({ kind: 'connect' })}
           onRemove={(account) => setDialog({ kind: 'disconnect', account })}

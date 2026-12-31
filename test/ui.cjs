@@ -131,6 +131,12 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
     await p.locator('.list .pick input').first().uncheck(); assert.equal(await p.locator('.bulk').count(), 0)
     await setting(async () => { await p.getByRole('switch', { name: 'Seleziona tutte', exact: true }).check(); await p.getByRole('switch', { name: 'Titoli delle colonne', exact: true }).check() })
     assert(await p.getByLabel('Seleziona tutte').isVisible() && await p.locator('.head').isVisible()); ok('seleziona tutte e titoli delle colonne si nascondono')
+    const place = p.getByRole('switch', { name: 'Scrivi nuova email sopra Ricevute', exact: true }), inMenu = p.locator('.sidebar .write')
+    assert.equal(await inMenu.count(), 0); await setting(() => place.check()); assert.equal(await btn('Scrivi nuova email').count(), 1)
+    await p.reload(); await inMenu.waitFor(); assert.equal(await p.locator('.top .write').count(), 0)
+    assert(await inMenu.evaluate((b) => { const r = b.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(b.lastChild); return b.scrollWidth <= b.clientWidth && t.getClientRects().length === 1 && r.bottom <= document.querySelector('.nav').getBoundingClientRect().top }))
+    await btn('Come scrivo un’email?').click(); await p.getByText('Premi qui per scrivere').waitFor(); await shot('34-scrivi-nel-menu'); await inMenu.click(); await p.getByLabel('A chi').waitFor(); assert(await inMenu.isDisabled()); await btn('Indietro').click()
+    await setting(() => place.uncheck()); assert.equal(await inMenu.count(), 0); assert(await p.locator('.top .write').isVisible()); ok('scrivi nuova email si sposta nel menu e torna')
     await setting(async () => {
       const box = () => p.locator('dialog').boundingBox(), title = p.locator('dialog h2')
       const drag = async (dx, dy) => { const b = await title.boundingBox(), x = Math.max(b.x + 60, 40), y = b.y + b.height / 2; await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 5 }); await p.mouse.up() }

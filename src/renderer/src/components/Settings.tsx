@@ -23,6 +23,8 @@ export interface Look {
   labels: boolean
   selectAll: boolean
   titles: boolean
+  /** "Scrivi nuova email" sopra Ricevute invece che accanto alla ricerca. */
+  writeInMenu: boolean
 }
 
 interface Props {
@@ -184,6 +186,9 @@ export function Settings(p: Props) {
       </Toggle>
       <Toggle on={look.titles} onChange={(titles) => onLook({ titles })}>
         Titoli delle colonne
+      </Toggle>
+      <Toggle on={look.writeInMenu} onChange={(writeInMenu) => onLook({ writeInMenu })}>
+        Scrivi nuova email sopra Ricevute
       </Toggle>
 
       {real && (

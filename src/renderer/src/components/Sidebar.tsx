@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { FOLDER_NAMES, type Category, type Folder } from '../types'
 import { Icon } from './Icon'
 
@@ -14,11 +15,13 @@ interface Props {
   label: string | null
   onLabel: (id: string) => void
   onNewLabel: () => void
+  /** "Scrivi nuova email", se lo si vuole qui. */
+  write: ReactNode
   /** Assente se manca il programma per farsi aiutare. */
   onHelp?: (() => void) | undefined
 }
 
-export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, onHelp }: Props) {
+export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, write, onHelp }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -35,6 +38,7 @@ export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewL
 
   return (
     <aside className="sidebar">
+      {write}
       <nav>
         {item('inbox')}
         {MAIN.map(item)}
