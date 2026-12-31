@@ -232,6 +232,14 @@ blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--line); 
 .modal-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
 .modal.wide { width: min(62rem, 94vw); max-height: 94vh; }
 .printer { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1rem; padding: 0.9rem 1.1rem; border-radius: 0.7rem; background: var(--accent-soft); font-size: 1.35rem; font-weight: 700; }
+.wide > h2 { margin: 0.5rem 0 1.75rem; text-align: center; }
+.printer.working { background: var(--link); color: var(--on-accent); }
+.dots { display: flex; gap: 0.4rem; }
+.dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; animation: dot 1.2s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot { 0%, 70%, 100% { opacity: 0.3; transform: scale(0.7); } 30% { opacity: 1; transform: scale(1.1); } }
+.warning { flex: none; width: 2.6rem; height: 2.6rem; }
 .printer.ready { background: var(--accent); color: var(--on-accent); }
 .printer.missing { background: var(--danger); color: var(--on-accent); }
 .steps { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding-left: 1.6rem; list-style: decimal; font-size: 1.15rem; }

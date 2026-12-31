@@ -67,7 +67,7 @@ const server = http.createServer((req, res) => {
     await btn('Aggiungi una pagina').click(); await p.getByAltText('Pagina 3').waitFor(); await btn('Togli pagina 3').click()
     state = 'Processing'; await btn('Aggiungi una pagina').click(); await p.getByText('La stampante è occupata').waitFor({ timeout: 30000 }); ok('scanner occupato')
     await btn('Aggiungi una pagina').click(); await p.waitForTimeout(1500); state = 'Idle'; await p.getByAltText('Pagina 3').waitFor(); await btn('Togli pagina 3').click(); ok('aspetta che si liberi')
-    slow = true; await btn('Aggiungi una pagina').click(); await btn('Ferma').click(); await p.getByText('Scansione fermata').waitFor(); slow = false
+    slow = true; await btn('Aggiungi una pagina').click(); await p.getByText('Scansione in corso').waitFor(); await p.waitForTimeout(450); await p.screenshot({ path: path.join(shots, 'scanner-3-in-corso.png') }); await btn('Ferma').click(); await p.getByText('Scansione fermata').waitFor(); slow = false
     assert.equal(deleted.length, 1); assert.equal(await p.locator('.pages li').count(), 2); ok('fermata senza perdere le pagine')
     await btn('Annulla').click(); await btn('No, tienila').click(); assert.equal(await p.locator('.pages li').count(), 2); ok('chiede prima di buttare')
     await off(); await p.getByText('Stampante non trovata').waitFor({ timeout: 25000 }); assert(await btn('Aggiungi una pagina').isDisabled()); assert.equal(await p.locator('.pages li').count(), 2)

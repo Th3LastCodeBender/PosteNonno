@@ -10,6 +10,23 @@ interface Page {
   url: string
 }
 
+/** Tre pallini che si accendono uno dopo l'altro: sta lavorando. */
+const Dots = () => (
+  <span className="dots" aria-hidden="true">
+    <i />
+    <i />
+    <i />
+  </span>
+)
+
+/** Il cartello di pericolo: giallo con il bordo nero. */
+const Warning = () => (
+  <svg className="warning" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3L22.5 21H1.5z" fill="#ffd21f" stroke="#111" strokeWidth="2" strokeLinejoin="round" />
+    <path d="M12 9.5v5.5M12 18v.1" fill="none" stroke="#111" strokeWidth="2.4" strokeLinecap="round" />
+  </svg>
+)
+
 /** Finché la stampante non c'è si cerca di continuo; poi si controlla che ci sia ancora. */
 const SEARCH = 2000
 const CHECK = 10_000
@@ -128,20 +145,20 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
   return (
     <Modal key="scan" wide title="Allega un documento da scansionare" onClose={close}>
       {busy ? (
-        <p className="printer" role="status">
-          <Icon name="scan" /> Scansione in corso…
+        <p className="printer working" role="status">
+          <Dots /> Scansione in corso
         </p>
       ) : ready ? (
         <p className="printer ready" role="status">
           <Icon name="check" /> Stampante collegata
         </p>
       ) : printer === 'searching' ? (
-        <p className="printer" role="status">
-          <Icon name="search" /> Cerco la stampante…
+        <p className="printer working" role="status">
+          <Dots /> Cerco la stampante
         </p>
       ) : (
         <p className="printer missing" role="alert">
-          <Icon name="spam" /> Stampante non trovata
+          <Warning /> Stampante non trovata
         </p>
       )}
       {printer === 'missing' && !busy && (
@@ -151,14 +168,6 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
           <li>Aspetta 3 minuti.</li>
         </ol>
       )}
-      {ready && !busy && (
-        <p>
-          {pages.length === 0
-            ? 'Metti il foglio sul vetro, scritta in giù.'
-            : 'Altre pagine? Metti la prossima sul vetro.'}
-        </p>
-      )}
-      {busy && <p>Non aprire il coperchio.</p>}
       {ready && scanners.length > 1 && (
         <label>
           Stampante
