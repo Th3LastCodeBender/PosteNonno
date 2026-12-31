@@ -133,12 +133,16 @@ export interface PostaApi {
   /** La versione installata. */
   version: () => Promise<Result<string>>
   openUpdatePage: () => Promise<Result<void>>
+  /** Aggiorna subito e riapre Posta (su Mac apre la pagina); false: è già l'ultima. */
+  updateNow: () => Promise<Result<boolean>>
   /** Con una mail iniziata Posta non si aggiorna. */
   writing: (on: boolean) => Promise<Result<void>>
   /** Tornano la funzione per smettere di ascoltare. */
   onNews: (listen: () => void) => () => void
   onOpen: (listen: (mail: Mail) => void) => () => void
   onUpdate: (listen: (version: string) => void) => () => void
+  /** Quanto si è scaricato della versione nuova, in percentuale. */
+  onProgress: (listen: (percent: number) => void) => () => void
   setName: (name: string) => Promise<Result<string>>
   disconnect: (email: string) => Promise<Result<AccountInfo[]>>
   /** view: in Archivio null tutto, '' senza etichetta, o un'etichetta; in Ricevute la scheda o null. */

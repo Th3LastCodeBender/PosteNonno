@@ -13,9 +13,9 @@ const { MAILS, serve, env, text } = require('./finto-gmail.cjs')
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   // Finto installer: non viene mai avviato, si controlla solo che sia proposto quando è integro.
   const setup = Buffer.from('finto installer'), sha = createHash('sha512').update(setup).digest('base64')
-  let hash = 'sbagliata', asked = 0
+  let hash = 'sbagliata', asked = 0, latest = '99.0.0'
   const site = http.createServer((q, r) => {
-    if (q.url.startsWith('/latest.yml')) return r.end(`version: 99.0.0\nfiles:\n  - url: Posta-99.exe\n    sha512: ${hash}\n    size: ${setup.length}\npath: Posta-99.exe\nsha512: ${hash}\nreleaseDate: '2026-12-30T10:00:00.000Z'\n`)
+    if (q.url.startsWith('/latest.yml')) return r.end(`version: ${latest}\nfiles:\n  - url: Posta-99.exe\n    sha512: ${hash}\n    size: ${setup.length}\npath: Posta-99.exe\nsha512: ${hash}\nreleaseDate: '2026-12-30T10:00:00.000Z'\n`)
     if (q.url.startsWith('/Posta-99.exe') && !q.url.includes('blockmap')) { asked++; return r.end(setup) }
     r.writeHead(404); r.end()
   })
@@ -61,10 +61,16 @@ const { MAILS, serve, env, text } = require('./finto-gmail.cjs')
       await app.evaluate(({ app }) => app.emit('second-instance')); await until(visible, 'riaperta'); ok('l’icona la riporta')
       assert.equal(await app.evaluate(({ app }) => app.getLoginItemSettings().openAtLogin), false); ok('in prova non si registra all’avvio')
       assert(asked > 0, 'non scaricato'); assert.equal(await p.getByText('versione nuova').count(), 0); ok('aggiornamento rovinato: non proposto')
+      await btn('Impostazioni').click(); await btn('Aggiorna Posta').click(); await p.getByText('Non riesco ad aggiornare').waitFor(); await btn('Chiudi').click(); ok('aggiorna Posta: errore spiegato')
       hash = sha; asked = 0; await app.close(); [app, p] = await start()
       await app.evaluate(({ app }) => { globalThis.installata = 0; process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json')('electron-updater').autoUpdater.quitAndInstall = () => { globalThis.installata++ } })
       const installed = () => app.evaluate(() => globalThis.installata), close = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()), reopen = () => app.evaluate(({ app }) => app.emit('second-instance'))
       await until(() => asked > 0, 'non scaricato'); await p.waitForTimeout(1200); assert.equal(await p.getByText('versione nuova').count(), 0); assert.equal(await installed(), 0); ok('aggiornamento scaricato subito, senza disturbare')
+      const now = btn('Aggiorna Posta')
+      latest = '0.0.1'; await btn('Impostazioni').click(); await now.click(); await p.getByText('Hai già l’ultima versione').waitFor(); assert.equal(await installed(), 0); ok('aggiorna Posta: è già l’ultima')
+      latest = '99.0.0'; await now.click(); await p.getByText('Posta si chiude e si riapre').waitFor(); await p.screenshot({ path: path.join(shots, 'avvisi-3-aggiorna.png') }); assert.equal(await installed(), 0); await until(async () => (await installed()) === 1, 'non installato'); ok('aggiorna Posta: installa subito e riapre')
+      await btn('Chiudi').click(); await btn('Impostazioni').click(); await now.click(); await p.getByText('Posta si chiude e si riapre').waitFor(); await btn('Chiudi').click(); await btn('Scrivi nuova email').click(); await p.waitForTimeout(2600); assert.equal(await installed(), 1)
+      await btn('Impostazioni').click(); assert(await now.isDisabled()); await btn('Chiudi').click(); await btn('Indietro').click(); await app.evaluate(() => { globalThis.installata = 0 }); ok('aggiorna Posta: mai con una mail iniziata')
       await btn('Scrivi nuova email').click(); await p.getByLabel('Messaggio').fill('Bozza'); await close(); await p.waitForTimeout(1200); assert.equal(await installed(), 0); await reopen(); assert.equal(await p.getByLabel('Messaggio').inputValue(), 'Bozza'); await btn('Indietro').click(); await btn('Butta via').click(); ok('non si aggiorna con una mail iniziata')
       await close(); await until(async () => (await installed()) === 1, 'non installato'); ok('si aggiorna a finestra chiusa')
       await app.close(); [app, p] = await start(); await p.waitForTimeout(1000); assert.equal(await visible(), false); ok('riparte senza mostrarsi, e non ritenta da sola'); await app.evaluate(({ app }) => app.emit('second-instance')); await until(visible, 'riaperta')

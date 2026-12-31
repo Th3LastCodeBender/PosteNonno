@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { call } from '../api'
 import { KIND_NAMES, type AccountInfo, type Options } from '../types'
+import { Dots } from './Dots'
 import { Modal } from './Modal'
 
 /** Pixel e nome di ogni grandezza dei caratteri. */
@@ -48,6 +49,50 @@ interface Props {
   onName: (name: string) => void
   onImages: (on: boolean) => void
   onClose: () => void
+}
+
+/** Senza aspettare la chiusura: Posta si aggiorna e si riapre da sola. */
+function Update({ writing }: { writing: boolean }) {
+  const [state, setState] = useState<'idle' | 'working' | 'closing' | 'latest'>('idle')
+  const [percent, setPercent] = useState(0)
+  const [error, setError] = useState('')
+  useEffect(() => window.posta.onProgress(setPercent), [])
+
+  const start = async () => {
+    setState('working')
+    setPercent(0)
+    setError('')
+    try {
+      setState((await call(window.posta.updateNow())) ? 'closing' : 'latest')
+    } catch (e) {
+      setError((e as Error).message)
+      setState('idle')
+    }
+  }
+
+  if (state === 'working' || state === 'closing')
+    return (
+      <p className="printer working" role="status">
+        <Dots /> {state === 'closing' ? 'Posta si chiude e si riapre da sola' : percent > 0 ? `Scarico: ${percent}%` : 'Cerco aggiornamenti'}
+      </p>
+    )
+  return (
+    <>
+      <button className="btn" disabled={writing} onClick={() => void start()}>
+        Aggiorna Posta
+      </button>
+      {state === 'latest' && (
+        <p className="latest" role="status">
+          Hai già l’ultima versione.
+        </p>
+      )}
+      {error && (
+        <p className="error failure" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
 }
 
 interface ToggleProps {
@@ -226,6 +271,8 @@ export function Settings(p: Props) {
           </button>
         </>
       )}
+      {version && <h3>Versione {version}</h3>}
+      <Update writing={p.writing} />
       {error && (
         <p className="error failure" role="alert">
           {error}
@@ -235,7 +282,6 @@ export function Settings(p: Props) {
         <button className="btn primary" onClick={close}>
           Chiudi
         </button>
-        {version && <span className="version">Versione {version}</span>}
       </div>
     </Modal>
   )

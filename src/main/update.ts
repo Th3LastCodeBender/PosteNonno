@@ -10,12 +10,13 @@ const PAGE = 'https://github.com/Th3LastCodeBender/PosteNonno/releases/latest'
 const LATEST = 'https://api.github.com/repos/Th3LastCodeBender/PosteNonno/releases/latest'
 const EVERY = 6 * 60 * 60_000
 let ready = ''
+let look: (() => Promise<unknown>) | null = null
 
 export const readyVersion = (): string => ready
 
 const newer = (a: string, b: string): boolean => a.localeCompare(b, 'en', { numeric: true }) > 0
 
-export function watchUpdates(onReady: (version: string) => void): void {
+export function watchUpdates(onReady: (version: string) => void, onProgress: (percent: number) => void): void {
   // Solo per la prova automatica, mai nell'app installata.
   const test = app.isPackaged ? '' : (process.env['POSTA_TEST_UPDATE'] ?? '')
   if (!app.isPackaged && !test) return
@@ -24,6 +25,7 @@ export function watchUpdates(onReady: (version: string) => void): void {
     onReady(version)
   }
   let check: () => Promise<unknown>
+  autoUpdater.on('download-progress', ({ percent }) => onProgress(Math.round(percent)))
   if (process.platform === 'win32') {
     autoUpdater.logger = null
     if (test) {
@@ -42,6 +44,7 @@ export function watchUpdates(onReady: (version: string) => void): void {
       if (/^\d+\.\d+\.\d+$/.test(version) && newer(version, app.getVersion())) tell(version)
     }
   }
+  look = check
   const run = () => void check().catch(() => undefined)
   run()
   setInterval(run, EVERY)
@@ -59,6 +62,34 @@ export function updateHidden(): void {
   if (!ready || process.platform !== 'win32') return
   writeFileSync(mark(), '')
   autoUpdater.quitAndInstall(true, true)
+}
+
+/** Il tempo di leggere che Posta sta per chiudersi. */
+const NOTICE = 2000
+
+/**
+ * Chiesto da Impostazioni: cerca, scarica, installa e riapre Posta. false: è già l'ultima.
+ * canClose: nel frattempo può essere iniziata una mail; allora si installa alla chiusura, come sempre.
+ */
+export async function updateNow(canClose: () => boolean): Promise<boolean> {
+  if (!look) throw new Error('Si aggiorna solo la Posta installata.')
+  if (process.platform !== 'win32') {
+    await look()
+    await openUpdatePage()
+    return ready !== ''
+  }
+  try {
+    const found = await autoUpdater.checkForUpdates()
+    if (!found?.isUpdateAvailable) return false
+    await found.downloadPromise
+  } catch {
+    // Quella già scaricata va bene anche senza internet.
+    if (!ready) throw new Error('Non riesco ad aggiornare. Controlla internet e riprova.')
+  }
+  setTimeout(() => {
+    if (canClose()) autoUpdater.quitAndInstall(true, true)
+  }, NOTICE)
+  return true
 }
 
 /** È ripartita da sola dopo un aggiornamento? Vale solo per pochi minuti, se no è stata aperta da chi la usa. */

@@ -94,7 +94,7 @@ l'accesso non sorvegliato, e nelle impostazioni di sicurezza permettere solo il 
 ## Aspetto
 
 I caratteri si adattano all'altezza dello schermo: su un 1080p sono più piccoli che su un 1440p, in proporzione.
-In fondo alle Impostazioni si legge la versione.
+In fondo alle Impostazioni si legge la versione, con "Aggiorna Posta".
 
 Da Impostazioni, l'ingranaggio in alto a destra, si scelgono la grandezza dei caratteri e il tema scuro, e si possono
 nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etichette (restano sulle mail),
@@ -113,7 +113,8 @@ Per pubblicare una versione nuova, con tutto già salvato in un commit:
 
 Aumenta il numero di versione e manda il tag a GitHub, che prepara gli installer e li mette in Releases.
 Su Windows chi ha già Posta installata la scarica da sola appena la apre e la installa quando la chiude; con
-"Posta sempre accesa" si aggiorna a finestra chiusa. Su Mac un pulsante apre la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
+"Posta sempre accesa" si aggiorna a finestra chiusa. Per non aspettare: Impostazioni > "Aggiorna Posta", e Posta si
+chiude, si aggiorna e si riapre da sola (non mentre si scrive una mail). Su Mac un pulsante apre la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
 
 Gli installer non sono firmati: la prima volta Windows chiede conferma ("Ulteriori informazioni" >
 "Esegui comunque"). Chi controlla l'account GitHub controlla gli aggiornamenti: tieni attiva la verifica in

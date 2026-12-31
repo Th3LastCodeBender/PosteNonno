@@ -18,7 +18,7 @@ import { ANYDESK_PAGE, canHelp, remote } from './remote'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 import { loadOptions, saveOptions } from './settings'
-import { openUpdatePage, readyVersion, watchUpdates } from './update'
+import { openUpdatePage, readyVersion, updateNow, watchUpdates } from './update'
 import { Yahoo } from './yahoo'
 
 /** Quello che la finestra deve saper fare per il resto del programma. */
@@ -276,8 +276,16 @@ export function setupIpc(screen: Screen): void {
   )
   // Su Windows fa tutto da sola: niente da leggere e niente da premere.
   const byHand = process.platform !== 'win32'
-  watchUpdates((version) => (byHand ? screen.tell('update', version) : screen.updateReady()))
-  handle('writing', (on) => screen.writing(on === true))
+  watchUpdates(
+    (version) => (byHand ? screen.tell('update', version) : screen.updateReady()),
+    (percent) => screen.tell('progress', percent)
+  )
+  let writing = false
+  handle('writing', (on) => {
+    writing = on === true
+    screen.writing(writing)
+  })
+  handle('updateNow', () => updateNow(() => !writing))
   handle('options', loadOptions)
   handle('setDark', (dark) => {
     nativeTheme.themeSource = dark === true ? 'dark' : 'light'
