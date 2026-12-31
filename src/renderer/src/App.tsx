@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { call, outgoing, textOf } from './api'
+import { call, loadDraft, outgoing, textOf } from './api'
 import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
 import { Images } from './components/Avatar'
@@ -93,6 +93,7 @@ export function App() {
   const [folder, setFolder] = useState<Folder>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [restored, setRestored] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<string | null>(null)
   // null: tutte le schede insieme.
@@ -112,7 +113,7 @@ export function App() {
   const real = accounts.length > 0
   const many = accounts.length > 1
   /** Casella mostrata da sola; null: tutte insieme. */
-  const [only, setOnly] = useState<string | null>(null)
+  const [only, setOnly] = useStored<string | null>('solo', null, (v) => v === null || typeof v === 'string')
   const names = [...new Set(accounts.flatMap((a) => labels[a.email] ?? []))].sort((a, b) => a.localeCompare(b, 'it'))
   const categories = real ? fromNames(names) : demoCategories
   const [images, setImages] = useStored('immagini', true, isBool)
@@ -192,16 +193,26 @@ export function App() {
       setFound([])
     }
     goTo('inbox')
-    setOnly(null)
     setDialog(null)
     setToast(null)
     setAccounts(list)
   }
 
   useEffect(() => {
-    call(window.posta.accounts())
-      .then((list) => (list.length > 0 ? enter(list) : setAccounts([])))
-      .catch(() => setAccounts([]))
+    const begin = async () => {
+      const list = await call(window.posta.accounts()).catch(() => [])
+      const draft = await loadDraft().catch(() => null)
+      setOnly((email) => (list.some((a) => a.email === email) ? email : null))
+      if (draft) {
+        // La casella può essere stata scollegata.
+        const from = list.some((a) => a.email === draft.from) ? draft.from : list[0]?.email
+        setDraft({ ...draft, from })
+        setRestored(true)
+      }
+      if (list.length > 0) enter(list)
+      else setAccounts([])
+    }
+    void begin()
   }, [])
 
   useEffect(() => {
@@ -601,10 +612,15 @@ export function App() {
   const withPrefix = (prefix: string, subject: string) =>
     subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`
 
+  const closeDraft = () => {
+    setDraft(null)
+    setRestored(false)
+  }
+
   const send = async (d: Draft) => {
     if (real) {
       const note = await call(window.posta.send(await outgoing(d)))
-      setDraft(null)
+      closeDraft()
       setToast({ text: note || 'Mail inviata' })
       setTick((n) => n + 1)
       return
@@ -626,7 +642,7 @@ export function App() {
       },
       ...all
     ])
-    setDraft(null)
+    closeDraft()
     setToast({ text: 'Prova riuscita. La mail non è stata spedita davvero.' })
   }
 
@@ -687,7 +703,7 @@ export function App() {
 
   let content
   if (draft) {
-    content = <Compose initial={draft} contacts={contacts} accounts={accounts} onClose={() => setDraft(null)} onSend={send} />
+    content = <Compose initial={draft} restored={restored} contacts={contacts} accounts={accounts} onClose={closeDraft} onSend={send} />
   } else if (open) {
     content = (
       <MailView
@@ -926,7 +942,10 @@ export function App() {
         </div>
       )}
 
-      {dialog?.kind === 'connect' && <Connect name={myName} onDone={enter} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'connect' && <Connect name={myName} onDone={(list) => {
+        setOnly(null)
+        enter(list)
+      }} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && (
         <Settings
           accounts={accounts}

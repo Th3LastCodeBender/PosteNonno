@@ -89,15 +89,15 @@ function createWindow(hidden = false): void {
     win = null
   })
 
-  // C'è una mail iniziata: prima di chiudere si chiede.
+  // La mail iniziata si ritrova riaprendo. Si chiede solo a metà di un invio o di una scansione.
   win.webContents.on('will-prevent-unload', (event) => {
     if (!win) return
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question',
       title: 'Posta',
-      message: 'Vuoi buttare questa mail?',
-      detail: 'Quello che hai scritto andrà perso.',
-      buttons: ['Continua a scrivere', 'Butta via e chiudi'],
+      message: 'Vuoi chiudere Posta?',
+      detail: 'Non ha ancora finito.',
+      buttons: ['Aspetta', 'Chiudi lo stesso'],
       defaultId: 0,
       cancelId: 0,
       noLink: true

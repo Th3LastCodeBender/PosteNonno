@@ -73,6 +73,17 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     await btn('Invia').click(); await p.waitForFunction(() => !document.querySelector('.compose'))
     assert.deepEqual(sent[1].to, ['giulia@prova.example', 'zio@prova.example'])
     assert(sent[1].raw.includes('Modulo.pdf') && sent[1].raw.includes(PDF.toString('base64')) && !sent[1].raw.includes('gioco.exe')); ok('inoltro a due persone con il documento originale')
+    const again = async (work) => {
+      await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => { throw new Error('non deve chiedere niente') } })
+      const gone = app.waitForEvent('close'); await app.evaluate(({ app }) => { setTimeout(() => app.quit(), 0) }); await gone
+      if (work) work(); [app, p] = await start()
+    }
+    const parts = () => fs.readdirSync(dir).filter((f) => f.startsWith('bozza'))
+    await btn('Scrivi').click(); await p.getByLabel('Messaggio').fill('Bozza segreta'); await p.locator('input[type=file]').setInputFiles(extra); await p.getByText('firmato.pdf').waitFor(); await p.waitForTimeout(700)
+    await p.getByLabel('Oggetto').fill('Ultima parola'); await again(() => { assert.equal(parts().length, 2); for (const f of parts()) assert(!/Bozza segreta|%PDF/.test(fs.readFileSync(path.join(dir, f), 'latin1'))) })
+    await p.getByLabel('Oggetto').waitFor(); assert.equal(await p.getByLabel('Oggetto').inputValue(), 'Ultima parola'); assert.equal(await p.getByLabel('Messaggio').inputValue(), 'Bozza segreta'); await p.screenshot({ path: path.join(shots, 'gmail-6-ritrovata.png') })
+    await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor()
+    assert(sent[2].raw.includes(PDF.toString('base64')) && /^From: .*<io@gmail\.example>/m.test(sent[2].raw)); await p.waitForTimeout(400); assert.deepEqual(parts(), []); sent.pop(); ok('mail iniziata ritrovata con il documento, cifrata, e dimenticata dopo l’invio')
     await btn('Scrivi').click(); await p.getByLabel('A chi').pressSequentially('giu'); await p.getByRole('option', { name: 'Giulia' }).click()
     assert.equal(await p.getByLabel('A chi').inputValue(), 'giulia@prova.example'); ok('indirizzi proposti dalle mail vere')
     await p.getByLabel('A chi').fill('rifiuta@prova.example'); await p.getByLabel('Messaggio').fill('prova importante')
@@ -83,7 +94,7 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     const big = path.join(dir, 'grande.pdf'); fs.writeFileSync(big, Buffer.alloc(19 * 1024 * 1024))
     await p.locator('input[type=file]').setInputFiles(big); await btn('Invia').click(); await p.getByText('troppo pesanti').waitFor(); ok('allegati troppo pesanti fermati')
     assert.equal(sent.length, 2); await btn('Indietro').click(); await btn('Butta via').click()
-    await btn('Indietro').click(); await p.locator('.list .row').nth(1).click(); await p.getByText('Ciao nonno').waitFor()
+    await p.locator('.list .row').nth(1).click(); await p.getByText('Ciao nonno').waitFor()
     assert.equal(await p.locator('.body').innerText(), 'Ciao nonno'); ok('html ridotto a testo')
     const rows = (n) => p.waitForFunction((k) => document.querySelectorAll('.list .row').length === k, n)
     const until = async (test) => { for (let i = 0; i < 60; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 100)) } assert.fail('stato di Gmail: ' + test) }

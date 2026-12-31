@@ -229,6 +229,10 @@ export abstract class Mailbox {
     await this.connected()
   }
 
+  get online(): boolean {
+    return this.client?.usable === true
+  }
+
   /** Dopo la sospensione del computer la vecchia connessione è morta: se ne apre un'altra. */
   drop(): void {
     const old = this.client

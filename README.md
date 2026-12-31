@@ -50,6 +50,11 @@ Le mail già viste, i testi letti e gli indirizzi restano nella copia locale: a 
 quello che manca. Se un servizio rifiuta il collegamento, Posta aspetta prima di riprovare (fino a due ore),
 anche se viene chiusa e riaperta; intanto si leggono le mail già scaricate.
 
+### Cosa resta alla chiusura
+
+La mail iniziata, con i suoi documenti, si ritrova riaprendo Posta. Se si archivia o si elimina senza internet,
+o si chiude subito dopo, l'operazione resta in coda e riparte da sola. Bozza e coda sono in file cifrati.
+
 ## Lavorare con le mail
 
 Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina),

@@ -79,6 +79,9 @@ export interface Draft {
   attachments: Attachment[]
 }
 
+/** La mail iniziata, come resta sul computer: "kept" è il codice del documento messo da parte. */
+export type SavedDraft = Omit<Draft, 'attachments'> & { attachments: (Omit<Attachment, 'file'> & { kept?: string | undefined })[] }
+
 export interface Outgoing {
   from: string
   to: string
@@ -144,6 +147,12 @@ export interface PostaApi {
   search: (email: string, query: string) => Promise<Result<Mail[]>>
   /** unread: risultava da leggere, quindi va segnata letta. */
   read: (id: string, unread: boolean) => Promise<Result<string>>
+  keepFile: (id: string, data: ArrayBuffer) => Promise<Result<void>>
+  /** null: non c'è più niente da ricordare. */
+  saveDraft: (draft: SavedDraft | null) => Promise<Result<void>>
+  /** Come saveDraft, ma aspetta: serve mentre la finestra si chiude. */
+  draftNow: (draft: SavedDraft) => boolean
+  loadDraft: () => Promise<Result<{ draft: SavedDraft; files: Record<string, Uint8Array<ArrayBuffer>> } | null>>
   /** Torna un avviso, di solito vuoto. */
   send: (mail: Outgoing) => Promise<Result<string>>
   scanners: () => Promise<Result<Scanner[]>>

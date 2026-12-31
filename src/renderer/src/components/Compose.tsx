@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { call, saveDraft, saveDraftNow } from '../api'
 import { fileSize } from '../format'
 import type { AccountInfo, Contact, Draft } from '../types'
 import { Icon } from './Icon'
@@ -8,13 +9,15 @@ import { Scan } from './Scan'
 
 interface Props {
   initial: Draft
+  /** Ritrovata riaprendo Posta. */
+  restored: boolean
   contacts: Contact[]
   accounts: AccountInfo[]
   onClose: () => void
   onSend: (draft: Draft) => Promise<void>
 }
 
-export function Compose({ initial, contacts, accounts, onClose, onSend }: Props) {
+export function Compose({ initial, restored, contacts, accounts, onClose, onSend }: Props) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
@@ -24,14 +27,35 @@ export function Compose({ initial, contacts, accounts, onClose, onSend }: Props)
   const picker = useRef<HTMLInputElement>(null)
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
 
-  const changed = JSON.stringify(draft) !== JSON.stringify(initial)
-  // Chiudendo la finestra, il processo principale chiede conferma (will-prevent-unload).
+  const changed = restored || JSON.stringify(draft) !== JSON.stringify(initial)
+  // Il numero cambia a ogni modifica: un salvataggio rimasto indietro si ferma.
+  const turn = useRef(0)
+  useEffect(() => {
+    const mine = ++turn.current
+    const timer = setTimeout(() => {
+      const saving = changed ? saveDraft(draft, () => mine === turn.current) : call(window.posta.saveDraft(null))
+      saving.catch(() => undefined)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [draft, changed])
+  // Spedita o buttata: non c'è più niente da ricordare.
+  useEffect(
+    () => () => {
+      turn.current++
+      void window.posta.saveDraft(null)
+    },
+    []
+  )
+  // Solo a metà di un invio o di una scansione, o se non si riesce a salvare, si chiede conferma (will-prevent-unload).
   useEffect(() => {
     if (!changed && !sending && !scanning) return
-    const guard = (e: BeforeUnloadEvent) => e.preventDefault()
+    const guard = (e: BeforeUnloadEvent) => {
+      const saved = !changed || saveDraftNow(draft)
+      if (!saved || sending || scanning) e.preventDefault()
+    }
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [changed, sending, scanning])
+  }, [draft, changed, sending, scanning])
 
   const close = () => (changed ? setAsk('discard') : onClose())
 

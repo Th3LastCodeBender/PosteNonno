@@ -4,13 +4,15 @@ import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { FOLDER_NAMES, type Options, type AccountInfo, type Contact, type Folder, type Kind, type Move, type Outgoing, type Place } from '../renderer/src/types'
+import { FOLDER_NAMES, type Options, type AccountInfo, type Contact, type Folder, type Kind, type Move, type Outgoing, type Place, type SavedDraft } from '../renderer/src/types'
 import { loadAccounts, saveAccounts, type Account } from './account'
 import { avatar } from './avatars'
 import * as copy from './copy'
+import { keepFile, loadDraft, saveDraft } from './draft'
 import { Gmail } from './gmail'
 import { explain, type Mailbox } from './mailbox'
 import { watch } from './notify'
+import { drain, forgetPending, perform, watchPending } from './pending'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 import { loadOptions, saveOptions } from './settings'
@@ -123,7 +125,7 @@ async function read(id: unknown, unread: unknown): Promise<string> {
   copy.markedInCopy(email, gid, { unread: false })
   // Il testo di una mail non cambia mai: se c'è già, al servizio si dice solo che è stata letta.
   if (saved !== undefined) {
-    if (unread === true) void box.mark([gid], folderOf(String(id).split(':')[0]), 'unread', false).catch(() => undefined)
+    if (unread === true) void perform(box, { kind: 'mark', gids: [gid], folder: folderOf(String(id).split(':')[0]), flag: 'unread', on: false }).catch(() => undefined)
     return saved
   }
   const body = await ask(box, (b) => b.read(gid))
@@ -256,6 +258,7 @@ export function setupIpc(screen: Screen): void {
     }
   })
 
+  watchPending(() => [...boxes.values()])
   watch(
     () => [...boxes.values()],
     () => screen.tell('news'),
@@ -316,6 +319,7 @@ export function setupIpc(screen: Screen): void {
     const box = boxOf(email)
     boxes.delete(box.account.email)
     box.close()
+    forgetPending(box.account.email)
     save()
     reading = null
     if (boxes.size === 0) copy.forget()
@@ -326,7 +330,11 @@ export function setupIpc(screen: Screen): void {
   handle('saved', (email, folder, view) => copy.box(boxOf(email).account.email).lists[`${folderOf(folder)}|${String(view)}`] ?? [])
   handle('list', async (email, folder, view) => {
     const box = boxOf(email)
-    const list = await ask(box, (b) => b.list(folderOf(folder), view === null ? null : String(view)))
+    const list = await ask(box, async (b) => {
+      // Prima le operazioni rimaste indietro, se no le mail tornerebbero dov'erano.
+      await drain(b)
+      return b.list(folderOf(folder), view === null ? null : String(view))
+    })
     // Se nel frattempo è stata scollegata, non deve restarne traccia.
     if (boxes.get(box.account.email) === box)
       copy.keepBox(box.account.email, (c) => (c.lists[`${folderOf(folder)}|${String(view)}`] = list))
@@ -335,15 +343,26 @@ export function setupIpc(screen: Screen): void {
   handle('move', (moves) =>
     split(moves as Move[], (m) => m.id, async (box, items) => {
       const list = items.map(({ gid, item }) => ({ id: gid, from: placeOf(item.from), to: placeOf(item.to) }))
-      await box.move(list)
       for (const { id, to } of list) copy.movedInCopy(box.account.email, id, to)
+      try {
+        await perform(box, { kind: 'move', moves: list })
+      } catch (error) {
+        for (const { id, from } of list) copy.movedInCopy(box.account.email, id, from)
+        throw error
+      }
     })
   )
   handle('mark', (ids, folder, flag, on) =>
     split(ids as string[], (id) => id, async (box, items) => {
       const kind = flag === 'starred' ? 'starred' : 'unread'
-      await box.mark(items.map((i) => i.gid), folderOf(folder), kind, on === true)
-      for (const { gid } of items) copy.markedInCopy(box.account.email, gid, { [kind]: on === true })
+      const note = (value: boolean) => items.forEach(({ gid }) => copy.markedInCopy(box.account.email, gid, { [kind]: value }))
+      note(on === true)
+      try {
+        await perform(box, { kind: 'mark', gids: items.map((i) => i.gid), folder: folderOf(folder), flag: kind, on: on === true })
+      } catch (error) {
+        note(on !== true)
+        throw error
+      }
     })
   )
   handle('unread', (email) => ask(boxOf(email), (b) => b.unread()))
@@ -354,8 +373,23 @@ export function setupIpc(screen: Screen): void {
   handle('createCategory', (email, name) => categories(boxOf(email), (b) => b.createCategory(String(name))))
   handle('renameCategory', (email, id, name) => categories(boxOf(email), (b) => b.renameCategory(String(id), String(name))))
   handle('deleteCategory', (email, id) => categories(boxOf(email), (b) => b.deleteCategory(String(id))))
-  handle('search', (email, query) => ask(boxOf(email), (b) => b.search(String(query).slice(0, 200))))
+  handle('search', (email, query) => ask(boxOf(email), async (b) => {
+      await drain(b)
+      return b.search(String(query).slice(0, 200))
+    }))
   handle('read', read)
+  handle('keepFile', (id, data) => keepFile(String(id), data as ArrayBuffer))
+  handle('saveDraft', (draft) => saveDraft(draft as SavedDraft | null))
+  handle('loadDraft', loadDraft)
+  // Mentre la finestra si chiude: la pagina aspetta che sia scritta.
+  ipcMain.on('draftNow', (event, draft) => {
+    try {
+      saveDraft(draft as SavedDraft)
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
   handle('send', (mail) => sendMail(mail as Outgoing))
   handle('scanners', scanners)
   handle('scan', (id) => scan(String(id)))

@@ -85,14 +85,8 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
     assert.equal(await p.getByRole('option').count(), 1); await p.keyboard.press('Enter')
     assert.equal(await p.getByLabel('A chi').inputValue(), 'giulia@famiglia.example, segreteria@studiomedico.example'); assert.equal(await p.getByRole('option').count(), 0); ok('indirizzi proposti')
     await p.getByLabel('A chi').fill('ciao')
-    await app.evaluate(({ BrowserWindow, dialog }) => {
-      globalThis.domande = 0
-      dialog.showMessageBoxSync = () => { globalThis.domande++; return 0 }
-      BrowserWindow.getAllWindows()[0].close()
-    })
-    await p.waitForTimeout(500)
-    assert.equal(await app.evaluate(() => globalThis.domande), 1)
-    assert.equal(await p.getByLabel('A chi').inputValue(), 'ciao'); ok('chiusura con mail iniziata: chiede prima')
+    await p.reload(); await p.getByLabel('A chi').waitFor()
+    assert.equal(await p.getByLabel('A chi').inputValue(), 'ciao'); ok('la mail iniziata si ritrova')
     await btn('Invia').click()
     await p.getByRole('alert').waitFor(); await btn('Indietro').click(); await btn('Butta via').click(); ok('indirizzo errato, butta via')
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setSize(960, 620) })

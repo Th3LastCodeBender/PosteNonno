@@ -1,4 +1,4 @@
-import type { Draft, Outgoing, PostaApi, Result } from './types'
+import type { Draft, Outgoing, PostaApi, Result, SavedDraft } from './types'
 
 declare global {
   interface Window {
@@ -25,6 +25,43 @@ export async function outgoing(d: Draft): Promise<Outgoing> {
     else throw new Error(`Non trovo il documento ${name}. Toglilo e allegalo di nuovo.`)
   }
   return { from: d.from ?? '', to: d.to, subject: d.subject.trim(), text: textOf(d), replyId: d.replyId, files }
+}
+
+const kept = new WeakMap<File, string>()
+
+const savable = (d: Draft): SavedDraft => ({
+  ...d,
+  attachments: d.attachments.map(({ file, ...rest }) => ({ ...rest, kept: file && kept.get(file) }))
+})
+
+/** Prima i documenti nuovi, poi il testo. Si ferma se intanto la mail è cambiata ancora. */
+export async function saveDraft(d: Draft, current: () => boolean): Promise<void> {
+  for (const { file } of d.attachments) {
+    if (!file || kept.has(file)) continue
+    const id = crypto.randomUUID()
+    const data = await file.arrayBuffer()
+    if (!current()) return
+    await call(window.posta.keepFile(id, data))
+    if (!current()) return
+    kept.set(file, id)
+  }
+  if (current()) await call(window.posta.saveDraft(savable(d)))
+}
+
+export const saveDraftNow = (d: Draft): boolean => window.posta.draftNow(savable(d))
+
+export async function loadDraft(): Promise<Draft | null> {
+  const saved = await call(window.posta.loadDraft())
+  if (!saved) return null
+  const attachments = saved.draft.attachments.map(({ kept: id, ...rest }) => {
+    const data = id && saved.files[id]
+    // Senza il documento resta il nome: all'invio si chiede di allegarlo di nuovo.
+    if (!id || !data) return rest
+    const file = new File([data], rest.name)
+    kept.set(file, id)
+    return { ...rest, file }
+  })
+  return { ...saved.draft, attachments }
 }
 
 export async function call<T>(request: Promise<Result<T>>): Promise<T> {
