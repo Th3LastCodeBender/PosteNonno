@@ -80,8 +80,9 @@ passo alla volta. Un clic altrove o un tasto qualsiasi la toglie. I passi sono i
 ## Allegati
 
 "Apri" mostra il documento dentro Posta, con "Più grande", "Più piccolo" e "Stampa": PDF (anche con password), foto
-(anche HEIC degli iPhone), Word .docx e testi .txt. Non passa da nessun altro programma e non lascia copie sul disco.
-Gli altri (Excel, PowerPoint, .doc, .rtf, OpenDocument, TIFF) si aprono ancora con il programma del computer.
+(anche HEIC degli iPhone), Word .docx, Excel (.xlsx, .xls), OpenDocument .ods, .csv e testi .txt. Non passa da nessun altro programma e non lascia copie sul disco.
+Dei fogli di calcolo si vedono i valori, non colori e grafici; si stampa il foglio mostrato.
+Gli altri (PowerPoint, .doc, .rtf, .odt, TIFF) si aprono ancora con il programma del computer.
 
 ## Aiuto a distanza
 

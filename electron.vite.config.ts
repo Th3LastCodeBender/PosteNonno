@@ -13,6 +13,7 @@ export default defineConfig({
   main: {},
   preload: {},
   renderer: {
+    worker: { format: 'es' },
     plugins: [
       react(),
       {

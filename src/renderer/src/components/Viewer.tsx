@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { call } from '../api'
+import type { Answer, Sheet } from '../sheets'
 import { Dots } from './Dots'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
-type Kind = 'pdf' | 'photo' | 'heic' | 'word' | 'text'
+type Kind = 'pdf' | 'photo' | 'heic' | 'word' | 'text' | 'sheet'
 
 const KINDS: Record<string, Kind> = {
   pdf: 'pdf',
@@ -18,6 +19,11 @@ const KINDS: Record<string, Kind> = {
   heic: 'heic',
   heif: 'heic',
   docx: 'word',
+  xlsx: 'sheet',
+  xlsm: 'sheet',
+  xls: 'sheet',
+  ods: 'sheet',
+  csv: 'sheet',
   txt: 'text'
 }
 
@@ -34,6 +40,7 @@ type Content =
   | { kind: 'photo'; url: string }
   | { kind: 'word'; blob: Blob }
   | { kind: 'text'; text: string }
+  | { kind: 'sheet'; sheets: Sheet[] }
 
 interface Lock {
   wrong: boolean
@@ -42,6 +49,7 @@ interface Lock {
 
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3]
 const FULL = ZOOMS.indexOf(1)
+const LOCKED = 'Ha una password. Torna indietro e premi Salva.'
 const BROKEN = 'Non riesco ad aprirlo. Torna indietro e premi Salva.'
 
 /** I testi vecchi di Windows non sono UTF-8. */
@@ -62,6 +70,8 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
   const [password, setPassword] = useState('')
   const [zoom, setZoom] = useState(FULL)
   const [printing, setPrinting] = useState(false)
+  const [shown, setShown] = useState(0)
+  const table = useRef<HTMLTableElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const paper = useRef<(() => void) | null>(null)
 
@@ -82,6 +92,18 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
           task.onPassword = (use: (password: string) => void, reason: number) => setLock({ wrong: reason === 2, open: use })
           const pdf = await task.promise
           if (!stopped) setContent({ kind, pdf })
+        } else if (kind === 'sheet') {
+          const worker = new Worker(new URL('../sheets.ts', import.meta.url), { type: 'module' })
+          clean = () => worker.terminate()
+          const answer = await new Promise<Answer>((resolve) => {
+            worker.onmessage = (e: MessageEvent<Answer>) => resolve(e.data)
+            worker.onerror = () => resolve({ error: 'broken' })
+            worker.postMessage(/\.csv\s*$/i.test(name) ? textOf(bytes) : bytes)
+          })
+          worker.terminate()
+          if (stopped) return
+          if ('sheets' in answer) setContent({ kind, sheets: answer.sheets })
+          else setError(answer.error === 'locked' ? LOCKED : BROKEN)
         } else if (kind === 'text') setContent({ kind, text: textOf(bytes) })
         else if (kind === 'word') setContent({ kind, blob: new Blob([bytes]) })
         else {
@@ -131,6 +153,13 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
         const text = document.createElement('pre')
         text.textContent = content.text
         sheet.append(text)
+      } else if (content.kind === 'sheet') {
+        const copy = table.current!.cloneNode(true) as HTMLTableElement
+        copy.style.fontSize = ''
+        // Un A4 per il lungo, senza i margini: la tabella si stringe finché ci sta, ma deve restare leggibile.
+        const wide = (table.current!.offsetWidth / parseFloat(getComputedStyle(table.current!).fontSize)) * 12
+        copy.style.zoom = String(Math.max(0.4, Math.min(1, 1040 / wide)))
+        sheet.append(copy)
       } else if (content.kind === 'photo') await add(content.url)
       else {
         const { draw } = await import('../document')
@@ -181,6 +210,15 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
           </>
         )}
       </div>
+      {content?.kind === 'sheet' && content.sheets.length > 1 && (
+        <div className="switch" role="group" aria-label="Fogli">
+          {content.sheets.map((s, i) => (
+            <button key={i} aria-pressed={i === shown} onClick={() => setShown(i)}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
       {error ? (
         <p className="error" role="alert">
           {error}
@@ -222,6 +260,7 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
             {content.kind === 'photo' && (
               <img className="sheet" style={{ width: `${scale * 100}%` }} src={content.url} alt={name} onError={() => { setContent(null); setError(BROKEN) }} />
             )}
+            {content.kind === 'sheet' && <Table sheet={content.sheets[shown]!} zoom={scale} table={table} />}
             {content.kind === 'text' && <pre style={{ fontSize: `${scale * 1.15}rem` }}>{content.text}</pre>}
           </div>
         )
@@ -229,6 +268,30 @@ export function Viewer({ mailId, part, name, onClose }: { mailId: string; part: 
     </Modal>
   )
 }
+
+const Table = memo(function Table({ sheet, zoom, table }: { sheet: Sheet; zoom: number; table: React.RefObject<HTMLTableElement | null> }) {
+  if (sheet.rows.length === 0) return <p className="empty-sheet">Questo foglio è vuoto.</p>
+  return (
+    <>
+      {sheet.cut && <p className="empty-sheet">È molto grande: qui si vede solo l’inizio. Per averlo tutto premi Salva.</p>}
+      <table ref={table} style={{ fontSize: `${zoom}rem` }}>
+        <tbody>
+          {sheet.rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((cell, c) =>
+                cell && (
+                  <td key={c} className={cell.number ? 'number' : undefined} colSpan={cell.cols} rowSpan={cell.rows}>
+                    {cell.text}
+                  </td>
+                )
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+})
 
 /** Si disegna solo quando sta per vedersi: i documenti lunghi riempirebbero la memoria. */
 function Page({ pdf, number, zoom }: { pdf: PDFDocumentProxy; number: number; zoom: number }) {

@@ -17,11 +17,13 @@ interface Props {
   onNewLabel: () => void
   /** "Scrivi nuova email", se lo si vuole qui. */
   write: ReactNode
+  /** C'è una mail aperta: il pulsante sparisce, ma il menu non si sposta. */
+  reading: boolean
   /** Assente se manca il programma per farsi aiutare. */
   onHelp?: (() => void) | undefined
 }
 
-export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, write, onHelp }: Props) {
+export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, write, reading, onHelp }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -37,7 +39,7 @@ export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewL
   )
 
   return (
-    <aside className="sidebar">
+    <aside className={reading ? 'sidebar reading' : 'sidebar'}>
       {write}
       <nav>
         {item('inbox')}

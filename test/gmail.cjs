@@ -79,6 +79,7 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
       if (work) work(); [app, p] = await start()
     }
     const parts = () => fs.readdirSync(dir).filter((f) => f.startsWith('bozza'))
+    if (await p.locator('.reader').count()) await btn('Indietro').click()
     await btn('Scrivi nuova email').click(); await p.getByLabel('Messaggio').fill('Bozza segreta'); await p.locator('input[type=file]').setInputFiles(extra); await p.getByText('firmato.pdf').waitFor(); await p.waitForTimeout(700)
     await p.getByLabel('Oggetto').fill('Ultima parola'); await again(() => { assert.equal(parts().length, 2); for (const f of parts()) assert(!/Bozza segreta|%PDF/.test(fs.readFileSync(path.join(dir, f), 'latin1'))) })
     await p.getByLabel('Oggetto').waitFor(); assert.equal(await p.getByLabel('Oggetto').inputValue(), 'Ultima parola'); assert.equal(await p.getByLabel('Messaggio').inputValue(), 'Bozza segreta'); await p.screenshot({ path: path.join(shots, 'gmail-6-ritrovata.png') })

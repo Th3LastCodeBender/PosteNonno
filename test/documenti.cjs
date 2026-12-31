@@ -1,7 +1,7 @@
 // uso: npm run test:documenti -- <electron> <cartella app>
 // Gli allegati si aprono dentro Posta. Come quarto argomento, una cartella di documenti veri da aprire tutti.
 const { _electron } = require('playwright-core')
-const JSZip = require('jszip')
+const JSZip = require('jszip'), XLSX = require('xlsx')
 const assert = require('node:assert'), crypto = require('node:crypto')
 const fs = require('node:fs'), net = require('node:net'), os = require('node:os'), path = require('node:path')
 const { MAILS, serve } = require('./finto-gmail.cjs')
@@ -43,12 +43,20 @@ function docx() {
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 
+/** Due fogli in vista e uno nascosto, con soldi, date, caselle unite e una riga nascosta. */
+function excel(bookType) {
+  const a = XLSX.utils.aoa_to_sheet([['Spese di casa'], ['Luce', 1234.5, 46386], ['Segreta'], ['<b>Gas</b>', 0.25, 46386]])
+  a['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }]; a['!rows'] = [{}, {}, { hidden: true }]
+  a.B2.z = '#,##0.00'; a.C2.z = 'm/d/yy'; a.B4.z = '0%'; a.C4.z = 'd mmmm yyyy'
+  return XLSX.write({ SheetNames: ['Casa', 'Auto', 'Nascosto'], Sheets: { Casa: a, Auto: XLSX.utils.aoa_to_sheet([['Bollo', true]]), Nascosto: XLSX.utils.aoa_to_sheet([['x']]) }, Workbook: { Sheets: [{}, {}, { Hidden: 1 }] } }, { type: 'buffer', bookType })
+}
+
 ;(async () => {
   const [bin, appDir, realDir] = process.argv.slice(2)
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   const files = {
     'Modulo.pdf': pdf(['1 0 0', '0 0 1']), 'Segreto.pdf': pdf(['0 1 0'], 'gatto'), 'Rotto.pdf': Buffer.from('%PDF-1.4 niente'), 'Foto.PNG': PNG,
-    'Lettera.docx': await docx(), 'Vecchio.txt': Buffer.from('Perch\xe9 no <b>x</b>', 'latin1'), 'Conti.xlsx': Buffer.from('PK'), 'gioco.exe': Buffer.from('MZ')
+    'Lettera.docx': await docx(), 'Vecchio.txt': Buffer.from('Perch\xe9 no <b>x</b>', 'latin1'), 'Conti.xlsx': excel('xlsx'), 'Vecchi conti.XLS': excel('biff8'), 'Lista.csv': Buffer.from('Perch\xe9;1,5\nx;=1+1\n', 'latin1'), 'Rotto.xlsx': Buffer.from('PK\x03\x04 niente'), 'Grande.xlsx': XLSX.write({ SheetNames: ['G'], Sheets: { G: XLSX.utils.aoa_to_sheet(Array.from({ length: 5000 }, (_, i) => [i, 'riga'])) } }, { type: 'buffer', bookType: 'xlsx' }), 'Mostra.pptx': Buffer.from('PK'), 'gioco.exe': Buffer.from('MZ')
   }
   const real = realDir ? fs.readdirSync(realDir) : []
   for (const name of real) files[name] = fs.readFileSync(path.join(realDir, name))
@@ -99,9 +107,24 @@ function docx() {
     await inside.getByText('Premi il link').click(); await p.waitForTimeout(300); assert(await inside.getByText('Lettera del Comune').isVisible())
     await p.evaluate(() => { document.querySelector('iframe.viewer').contentWindow.print = () => { window.stampe = 'word' } }); await btn('Stampa').click(); await p.waitForFunction(() => window.stampe === 'word'); await back(); ok('word dentro Posta, i link restano fermi')
 
+    const cells = () => p.locator('.viewer tr').evaluateAll((all) => all.map((r) => [...r.cells].map((c) => c.textContent)))
+    for (const name of ['Conti.xlsx', 'Vecchi conti.XLS']) {
+      await btn(`Apri ${name}`).click(); await p.locator('.viewer table').waitFor(); if (name === 'Conti.xlsx') await shot('5-excel')
+      const rows = await cells(); assert.deepEqual(rows.at(0), ['Spese di casa']); assert.deepEqual(rows.at(1), ['Luce', '1.234,50', '30/12/2026']); assert.deepEqual(rows.at(-1), ['<b>Gas</b>', '25%', '30 dicembre 2026'])
+      if (name === 'Conti.xlsx') {
+        assert.equal(rows.length, 3); assert.equal(await p.locator('.viewer td').first().evaluate((c) => c.colSpan), 3)
+        await p.evaluate(() => { window.stampe = 0 }); await btn('Stampa').click(); await p.waitForFunction(() => window.stampe === 1); assert.equal(await p.locator('.paper td').count(), 7)
+        const paper = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.printToPDF({ preferCSSPageSize: true })).toString('latin1')); assert.equal(paper.match(/\/Type\s*\/Page\b/g).length, 1); const [, w, h] = paper.match(/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/); assert(Number(w) > Number(h), 'non per il lungo')
+      }
+      assert.deepEqual(await p.getByRole('group', { name: 'Fogli' }).getByRole('button').allTextContents(), ['Casa', 'Auto']); await btn('Auto').click(); assert.deepEqual(await cells(), [['Bollo', 'VERO']]); await back()
+    }
+    ok('excel nuovo e vecchio: numeri e date all’italiana, fogli, stampa')
+    await btn('Apri Lista.csv').click(); await p.locator('.viewer table').waitFor(); assert.deepEqual(await cells(), [['Perché', '1,5'], ['x', '=1+1']]); await back()
+    await btn('Apri Rotto.xlsx').click(); await p.getByText('Non riesco ad aprirlo').waitFor(); await back()
+    await btn('Apri Grande.xlsx').click(); await p.getByText('qui si vede solo l’inizio').waitFor(); assert.equal(await p.locator('.viewer tr').count(), 2000); await back(); ok('csv, excel rovinato ed excel enorme')
     assert.deepEqual(await outside(), []); ok('nessun programma esterno')
     await btn('Apri gioco.exe').click(); await p.getByText('Per sicurezza').waitFor(); assert.deepEqual(await outside(), [])
-    await btn('Apri Conti.xlsx').click(); await p.waitForFunction(() => !document.querySelector('.toast')); assert.equal((await outside()).length, 1); ok('excel ancora con il suo programma, i programmi mai')
+    await btn('Apri Mostra.pptx').click(); await p.waitForFunction(() => !document.querySelector('.toast')); assert.equal((await outside()).length, 1); ok('powerpoint ancora con il suo programma, i programmi mai')
     for (const [i, name] of real.entries()) {
       await btn(`Apri ${name}`).click()
       const result = await Promise.race([p.locator('.viewer canvas, .viewer img, iframe.viewer').first().waitFor({ timeout: 30000 }).then(() => 'aperto'), p.locator('dialog .error').waitFor({ timeout: 30000 }).then(() => 'ERRORE'), p.getByLabel('Password del documento').waitFor({ timeout: 30000 }).then(() => 'password')])

@@ -911,6 +911,7 @@ export function App() {
     <div className="app">
       <Sidebar
         write={writeInMenu ? writeButton : null}
+        reading={!draft && Boolean(open)}
         folder={folder}
         unread={TABS.reduce((sum, t) => sum + unreadOf(t, everyone), 0)}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
@@ -942,7 +943,8 @@ export function App() {
           </div>
         )}
         <div className="top">
-          {!draft && !writeInMenu && writeButton}
+          {/* Con una mail aperta non serve: lì si risponde. */}
+          {!draft && !open && !writeInMenu && writeButton}
           {!draft && !open && (
             <div className="search">
               <Icon name="search" />
