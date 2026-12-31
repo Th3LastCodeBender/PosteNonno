@@ -86,7 +86,7 @@ Gli altri (PowerPoint, .doc, .rtf, .odt, TIFF) si aprono ancora con il programma
 
 ## Aiuto a distanza
 
-"Fatti aiutare" compare se sul computer è installato AnyDesk, e mostra il numero da dire a chi aiuta. Se AnyDesk non è
+"Aiuto" compare se sul computer è installato AnyDesk, e mostra il numero da dire a chi aiuta. Se AnyDesk non è
 collegato, Posta lo apre. Posta legge solo numero e stato: non salva password e non dà permessi.
 
 Da fare una volta, sul computer da aiutare: installare AnyDesk (non solo aprirlo), non impostare una password per

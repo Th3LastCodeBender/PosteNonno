@@ -25,7 +25,7 @@ export function Help({ onClose }: { onClose: () => void }) {
   }, [])
 
   return (
-    <Modal title="Fatti aiutare" onClose={onClose}>
+    <Modal title="Aiuto" onClose={onClose}>
       <ol className="steps">
         <li>Telefona a chi ti aiuta.</li>
         <li>Quando compare AnyDesk, premi Accetta.</li>

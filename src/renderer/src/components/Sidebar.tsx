@@ -69,7 +69,7 @@ export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewL
         {/* Attivo anche mentre scrive: è lì che serve più spesso. */}
         {onHelp && (
           <button className="ask-help" onClick={onHelp}>
-            <Icon name="help" /> Fatti aiutare
+            <Icon name="help" /> Aiuto
           </button>
         )}
       </div>
