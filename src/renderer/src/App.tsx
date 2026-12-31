@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { call, outgoing, textOf } from './api'
 import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
 import { Images } from './components/Avatar'
-import { Connect, Settings } from './components/Connect'
+import { Connect } from './components/Connect'
 import { Icon } from './components/Icon'
 import { MailList, type Action } from './components/MailList'
 import { FileRow, MailView, type FileAction } from './components/MailView'
 import { Modal } from './components/Modal'
-import { Sidebar, TEXT_SIZES } from './components/Sidebar'
+import { DEFAULT_TEXT, Settings, TEXT_SIZES, type Look } from './components/Settings'
+import { Sidebar } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
 import { FOLDER_NAMES, KIND_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Flag, type Folder, type Mail, type Place, type Result, type Tab } from './types'
@@ -50,6 +51,8 @@ interface Toast {
   undo?: () => void
 }
 
+const isBool = (value: unknown) => typeof value === 'boolean'
+
 const NO_CATEGORY = ''
 // Per un minuto dopo uno spostamento vale quello che si vede qui: Gmail può metterci un po' ad aggiornarsi.
 const SETTLE = 60_000
@@ -79,14 +82,21 @@ export function App() {
   const [demoCategories, setDemoCategories] = useStored<Category[]>('categorie', [], Array.isArray)
   /** Nomi delle etichette di ogni casella: nel menu compaiono unite. */
   const [labels, setLabels] = useState<Record<string, string[]>>({})
-  const [textSize, setTextSize] = useStored('testo', TEXT_SIZES[0], (v) => TEXT_SIZES.includes(v as number))
+  const [textSize, setTextSize] = useStored('testo', DEFAULT_TEXT, (v) => TEXT_SIZES.includes(v as number))
+  const [dark, setDark] = useStored('scuro', false, isBool)
+  const [showTabs, setShowTabs] = useStored('mostra-schede', true, isBool)
+  const [showLabels, setShowLabels] = useStored('mostra-etichette', true, isBool)
+  const [showSelectAll, setShowSelectAll] = useStored('mostra-seleziona', true, isBool)
+  const [showTitles, setShowTitles] = useStored('mostra-titoli', true, isBool)
   const [folder, setFolder] = useState<Folder>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<string | null>(null)
   // null: tutte le schede insieme.
-  const [tab, setTab] = useState<Tab | null>('primary')
+  const [pickedTab, setTab] = useState<Tab | null>('primary')
+  // Con i filtri nascosti si vedono tutte, altrimenti le Promozioni sarebbero introvabili.
+  const tab = showTabs ? pickedTab : null
   const [starView, setStarView] = useState(false)
   const [selected, setSelected] = useState(new Set<string>())
   const [counts, setCounts] = useState<Record<string, Record<Tab, number>>>({})
@@ -103,7 +113,7 @@ export function App() {
   const [only, setOnly] = useState<string | null>(null)
   const names = [...new Set(accounts.flatMap((a) => labels[a.email] ?? []))].sort((a, b) => a.localeCompare(b, 'it'))
   const categories = real ? fromNames(names) : demoCategories
-  const [images, setImages] = useStored('immagini', true, (v) => typeof v === 'boolean')
+  const [images, setImages] = useStored('immagini', true, isBool)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [myName, setMyName] = useState('')
   const [found, setFound] = useState<Mail[]>([])
@@ -120,6 +130,25 @@ export function App() {
   useEffect(() => {
     document.documentElement.style.fontSize = `${textSize}px`
   }, [textSize])
+
+  // Prima che la pagina si disegni, così non lampeggia chiara.
+  useLayoutEffect(() => {
+    document.documentElement.dataset['theme'] = dark ? 'dark' : 'light'
+    void window.posta.setDark(dark)
+  }, [dark])
+
+  const changeLook = (change: Partial<Look>) => {
+    if (change.textSize !== undefined) setTextSize(change.textSize)
+    if (change.dark !== undefined) setDark(change.dark)
+    if (change.tabs !== undefined) setShowTabs(change.tabs)
+    if (change.selectAll !== undefined) setShowSelectAll(change.selectAll)
+    if (change.titles !== undefined) setShowTitles(change.titles)
+    if (change.labels !== undefined) {
+      setShowLabels(change.labels)
+      // Senza etichette non si saprebbe come uscire da quella aperta.
+      if (!change.labels) setFilter(null)
+    }
+  }
 
   // Un vecchio "Mail inviata" non deve restare accanto a una mail nuova.
   const writing = draft !== null
@@ -641,6 +670,8 @@ export function App() {
     const a = accounts.find((x) => x.email === mail.account)
     return a ? boxName(a) : ''
   }
+  /** La casella scelta nelle Impostazioni: il titolo lo ricorda, perché da qui non si vedrebbe. */
+  const onlyBox = accounts.find((a) => a.email === only)
   const activeCategory = categories.find((c) => c.id === filter)
 
   let content
@@ -651,7 +682,7 @@ export function App() {
       <MailView
         box={many ? (open.account ?? '') : ''}
         mail={open}
-        categories={categories.filter((c) => open.categoryIds.includes(c.id))}
+        categories={showLabels ? categories.filter((c) => open.categoryIds.includes(c.id)) : []}
         onBack={() => setOpenId(null)}
         onReply={() =>
           setDraft({
@@ -688,8 +719,8 @@ export function App() {
     const files = visible.flatMap((m) => m.attachments.map((file, i) => ({ file, m, key: `${m.id}-${i}` })))
     content = (
       <>
-        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : (activeCategory?.name ?? FOLDER_NAMES[folder])}</h1>
-        {folder === 'inbox' && !searching && (
+        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : (activeCategory?.name ?? FOLDER_NAMES[folder])}{onlyBox && ` · ${boxName(onlyBox)}`}</h1>
+        {folder === 'inbox' && !searching && showTabs && (
           <div className="chips" role="group" aria-label="Schede">
             {(Object.keys(TAB_NAMES) as Tab[]).map((t) => (
               <button
@@ -710,7 +741,7 @@ export function App() {
         )}
         {folder === 'archive' && !searching && (
           <>
-            <div className="chips" role="group" aria-label="Etichette">
+            {showLabels && <div className="chips" role="group" aria-label="Etichette">
               <button className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>
                 Tutto
               </button>
@@ -723,7 +754,7 @@ export function App() {
                   Senza etichetta
                 </button>
               )}
-            </div>
+            </div>}
             <div className="toolbar">
               <div className="switch" role="group" aria-label="Cosa mostrare">
                 <button aria-pressed={!showFiles} onClick={() => setShowFiles(false)}>
@@ -771,7 +802,7 @@ export function App() {
           <MailList
             mails={visible}
             boxOf={many && !only ? boxOf : undefined}
-            categories={categories}
+            categories={showLabels ? categories : []}
             emptyText={
               starView
                 ? 'Nessuna mail con la stella. Per metterla, premi la stella accanto alla mail.'
@@ -782,6 +813,8 @@ export function App() {
                   : EMPTY_TEXT[folder]
             }
             selected={selected}
+            selectAll={showSelectAll}
+            titles={showTitles}
             actionsFor={actionsFor}
             onSelect={(ids, on) =>
               setSelected((old) => new Set(on ? [...old, ...ids] : [...old].filter((id) => !ids.includes(id))))
@@ -803,11 +836,10 @@ export function App() {
       <Sidebar
         folder={folder}
         unread={TABS.reduce((sum, t) => sum + unreadOf(t, everyone), 0)}
-        textSize={textSize}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
         starred={starView}
-        labels={categories}
+        labels={showLabels ? categories : null}
         label={folder === 'archive' && !starView && filter ? filter : null}
         onLabel={(id) => {
           goTo('archive')
@@ -821,11 +853,35 @@ export function App() {
         }}
         onOpen={goTo}
         onWrite={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}
-        onTextSize={setTextSize}
       />
       <main>
+        <div className="top">
+          {!draft && !open && (
+            <div className="search">
+              <Icon name="search" />
+              <input
+                type="text"
+                aria-label="Cerca"
+                placeholder="Cerca una mail o un documento"
+                value={query}
+                onChange={(e) => {
+                  setStarView(false)
+                  setQuery(e.target.value)
+                }}
+              />
+              {query !== '' && (
+                <button className="btn" onClick={() => setQuery('')}>
+                  <Icon name="close" /> Cancella
+                </button>
+              )}
+            </div>
+          )}
+          <button className="gear" onClick={() => setDialog({ kind: 'settings' })}>
+            <Icon name="settings" /> Impostazioni
+          </button>
+        </div>
         {version && !draft && (
-          <div className="demo update" role="status">
+          <div className="notice" role="status">
             <span>È pronta una versione nuova di Posta.</span>
             <button
               className="btn primary"
@@ -833,52 +889,6 @@ export function App() {
             >
               Aggiorna ora
             </button>
-          </div>
-        )}
-        {real ? (
-          <div className="demo">
-            {many ? (
-              <div className="switch-place">
-                <div className="switch" role="group" aria-label="Caselle">
-                  <button aria-pressed={only === null} disabled={draft !== null} onClick={() => setOnly(null)}>
-                    Tutte le caselle
-                  </button>
-                  {accounts.map((a) => (
-                    <button
-                      key={a.email}
-                      title={a.email}
-                      aria-pressed={only === a.email}
-                      disabled={draft !== null}
-                      onClick={() => {
-                        setOpenId(null)
-                        setOnly(a.email)
-                      }}
-                    >
-                      {boxName(a)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <span>
-                Casella: <strong>{accounts[0]!.email}</strong>
-              </span>
-            )}
-            <button className="btn" disabled={loading} onClick={() => setTick((n) => n + 1)}>
-              {loading ? 'Aggiorno…' : 'Aggiorna'}
-            </button>
-            <button className="btn" disabled={draft !== null} onClick={() => setDialog({ kind: 'settings' })}>
-              Impostazioni
-            </button>
-          </div>
-        ) : (
-          <div className="demo">
-            <span>Versione di prova: le mail sono finte e niente viene spedito.</span>
-            {!draft && (
-              <button className="btn" onClick={() => setDialog({ kind: 'connect' })}>
-                Collega la posta
-              </button>
-            )}
           </div>
         )}
         {failure && (
@@ -895,26 +905,6 @@ export function App() {
               </p>
             )
         )}
-        {!draft && !open && (
-          <div className="search">
-            <Icon name="search" />
-            <input
-              type="text"
-              aria-label="Cerca"
-              placeholder="Cerca una mail o un documento"
-              value={query}
-              onChange={(e) => {
-                setStarView(false)
-                setQuery(e.target.value)
-              }}
-            />
-            {query !== '' && (
-              <button className="btn" onClick={() => setQuery('')}>
-                <Icon name="close" /> Cancella
-              </button>
-            )}
-          </div>
-        )}
         {content}
       </main>
 
@@ -929,6 +919,21 @@ export function App() {
       {dialog?.kind === 'settings' && (
         <Settings
           accounts={accounts}
+          boxName={boxName}
+          only={only}
+          onOnly={(email) => {
+            setOpenId(null)
+            setOnly(email)
+            setDialog(null)
+          }}
+          loading={loading}
+          onRefresh={() => {
+            setTick((n) => n + 1)
+            setDialog(null)
+          }}
+          writing={draft !== null}
+          look={{ textSize, dark, tabs: showTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles }}
+          onLook={changeLook}
           onAdd={() => setDialog({ kind: 'connect' })}
           onRemove={(account) => setDialog({ kind: 'disconnect', account })}
           name={myName}

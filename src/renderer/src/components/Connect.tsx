@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { call } from '../api'
-import { KIND_NAMES, type AccountInfo, type Kind, type Options } from '../types'
+import { KIND_NAMES, type AccountInfo, type Kind } from '../types'
 import { Modal } from './Modal'
 
 interface ConnectProps {
@@ -90,100 +90,6 @@ export function Connect({ name: known, onDone, onClose }: ConnectProps) {
             {busy ? 'Mi collego…' : 'Collega'}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
-            Annulla
-          </button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-interface SettingsProps {
-  accounts: AccountInfo[]
-  onAdd: () => void
-  onRemove: (account: AccountInfo) => void
-  name: string
-  images: boolean
-  onDone: (name: string, images: boolean) => void
-  onClose: () => void
-}
-
-export function Settings({ accounts, onAdd, onRemove, name, images, onDone, onClose }: SettingsProps) {
-  const [show, setShow] = useState(images)
-  const [value, setValue] = useState(name)
-  const [options, setOptions] = useState<Options | null>(null)
-  useEffect(() => {
-    call(window.posta.options()).then(setOptions).catch(() => undefined)
-  }, [])
-  const [error, setError] = useState('')
-  return (
-    <Modal title="Impostazioni" onClose={onClose}>
-      <h2>Caselle</h2>
-      <ul className="accounts">
-        {accounts.map((a) => (
-          <li key={a.email}>
-            <span>
-              {a.email}
-              <small>{KIND_NAMES[a.kind]}</small>
-            </span>
-            <button className="btn danger" aria-label={`Scollega ${a.email}`} onClick={() => onRemove(a)}>
-              Scollega
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button className="btn settings-end" onClick={onAdd}>
-        Aggiungi casella
-      </button>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          const saving = options ? call(window.posta.setOptions(options)) : Promise.resolve(null)
-          saving
-            .then(() => call(window.posta.setName(value)))
-            .then((saved) => onDone(saved, show))
-            .catch((e: Error) => setError(e.message))
-        }}
-      >
-        <label>
-          Nome e cognome (lo vede chi riceve)
-          <input autoFocus maxLength={80} value={value} onChange={(e) => setValue(e.target.value)} />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-          <span>
-            Mostra le immagini dei mittenti
-            <small>Per trovarle, Posta chiede a Gravatar (persone) e DuckDuckGo (aziende).</small>
-          </span>
-        </label>
-        {options && (
-          <>
-            <label className="check">
-              <input type="checkbox" checked={options.notify} onChange={(e) => setOptions({ ...options, notify: e.target.checked })} />
-              <span>
-                Avvisami quando arriva una mail
-                <small>Non per Promozioni e Social.</small>
-              </span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={options.stay} onChange={(e) => setOptions({ ...options, stay: e.target.checked })} />
-              <span>
-                Tieni Posta sempre pronta
-                <small>Si apre con il computer e gli avvisi arrivano anche a finestra chiusa.</small>
-              </span>
-            </label>
-          </>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-buttons">
-          <button type="submit" className="btn primary">
-            Salva
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
             Annulla
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, shell } from 'electron'
 import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -239,6 +239,9 @@ export function setupIpc(screen: Screen): void {
   )
   watchUpdates((version) => screen.tell('update', version))
   handle('options', loadOptions)
+  handle('setDark', (dark) => {
+    nativeTheme.themeSource = dark === true ? 'dark' : 'light'
+  })
   handle('setOptions', (next) => {
     const saved = saveOptions(next as Options)
     screen.options()

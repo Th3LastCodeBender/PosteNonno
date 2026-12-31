@@ -146,9 +146,10 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
   const row = (t) => p.locator('.list .line', { hasText: t })
   const rows = (n) => p.waitForFunction((k) => document.querySelectorAll('.list .row').length === k, n)
   const until = async (test) => { for (let i = 0; i < 80; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 100)) } assert.fail('stato di Yahoo: ' + test) }
+  const only = async (name) => { await btn('Impostazioni').click(); await btn(name).click() }
   const [mare, casa, acqua] = MAILS
   try {
-    await btn('Collega la posta').click()
+    await btn('Impostazioni').click(); await btn('Collega la posta').click()
     await p.getByLabel('Indirizzo Gmail').fill('io@gmail.example'); await p.getByLabel('Password per le app').fill('abcd efgh ijkl mnop')
     await p.getByLabel('Nome e cognome').fill('Nonno'); await btn('Collega').click(); await p.getByText('Perché no').waitFor()
     await btn('Impostazioni').click(); await btn('Aggiungi casella').click(); await btn('Yahoo').click(); await shot('1-collega')
@@ -159,7 +160,7 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     assert.deepEqual(await p.locator('.list .box').allInnerTexts(), ['Yahoo', 'Gmail', 'Gmail', 'Yahoo']); await p.locator('.nav .count', { hasText: '3' }).waitFor(); await shot('2-insieme')
     const skew = await p.evaluate(() => { const x = (r, s) => r.querySelector(s).getBoundingClientRect().left; const h = document.querySelector('.head .row'); return Math.max(...[...document.querySelectorAll('.list .row')].flatMap((r) => ['.who', '.box', '.content', '.docs'].map((s) => Math.abs(x(r, s) - x(h, s))))) })
     assert(skew < 1); ok('ordine per data, colonna Casella allineata, da leggere sommate')
-    await btn('Yahoo').click(); await rows(2); await btn('Gmail').click(); await rows(2); await p.getByText('Perché no').waitFor(); await btn('Tutte le caselle').click(); await rows(4)
+    await only('Yahoo'); await p.getByRole('heading', { name: 'Ricevute · Yahoo' }).waitFor(); await rows(2); await only('Gmail'); await rows(2); await p.getByText('Perché no').waitFor(); await only('Tutte le caselle'); await rows(4)
     await btn('Promozioni').click(); await p.getByText('Nessuna mail in Promozioni').waitFor(); await btn('Principale, 3 da leggere').click(); ok('una casella alla volta')
     await row('Saluti dal mare').locator('.row').click(); await p.getByText('Qui si sta bene').waitFor(); await p.getByText('Casella: nonno@yahoo.example').waitFor(); await until(() => mare.seen); ok('mail di Yahoo aperta e segnata letta')
     await btn('Rispondi').click(); assert.equal(await p.getByLabel('Da', { exact: true }).inputValue(), 'nonno@yahoo.example')
@@ -169,8 +170,8 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     // Se la copia la mette già Yahoo, non se ne aggiunge un'altra.
     const push = sent.push.bind(sent)
     sent.push = (m) => { const id = m.raw.match(/^Message-ID: <(.*)>/mi)[1]; const copia = mail('AMyvSola', 'Sent', 'Sola', 'Nonno', 'nonno', 30, 'x'); copia.env = copia.env.replace('nonno@prova>', id + '>'); MAILS.push(copia); return push(m) }
-    await btn('Yahoo').click(); await btn('Scrivi').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
-    assert.match(sent[1].raw, /nonno@yahoo/); assert.equal(MAILS.filter((m) => m.box === 'Sent').length, 3); await btn('Tutte le caselle').click(); await rows(4); ok('nessuna copia doppia in Inviate')
+    await only('Yahoo'); await btn('Scrivi').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
+    assert.match(sent[1].raw, /nonno@yahoo/); assert.equal(MAILS.filter((m) => m.box === 'Sent').length, 3); await only('Tutte le caselle'); await rows(4); ok('nessuna copia doppia in Inviate')
     await btn('Stella: Assemblea').click(); await until(() => casa.star); await nav('Con stella'); await rows(1); await btn('Stella: Assemblea').click(); await until(() => !casa.star); await nav('Ricevute'); await rows(4); ok('stella su Yahoo')
     await btn('Archivia: Assemblea').click(); await dlg('Aggiungi ad archivio').click(); await until(() => casa.box === 'Archive'); await rows(3)
     await btn('Annulla').click(); await until(() => casa.box === 'Inbox'); await rows(4); ok('archivia e annulla su Yahoo')
@@ -189,8 +190,8 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     await btn('Scrivi').click(); await p.getByLabel('Da', { exact: true }).selectOption('nonno@yahoo.example'); await p.getByLabel('A chi').pressSequentially('leon'); await p.getByRole('option', { name: 'Leonarda' }).click(); await btn('Indietro').click(); await btn('Butta via').click(); ok('indirizzi da tutte le caselle')
     await app.close(); down = true; for (const x of socks) x.destroy(); [app, p] = await start()
     await p.getByText('nonno@yahoo.example: Non riesco a collegarmi a Yahoo').waitFor(); await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); await p.getByText('Saluti dal mare').waitFor(); await shot('4-yahoo-fermo'); ok('Yahoo fermo: Gmail funziona e di Yahoo resta la copia')
-    down = false; await btn('Aggiorna').click(); await p.waitForFunction(() => !document.querySelector('.problem')); ok('Yahoo torna')
-    await btn('Impostazioni').click(); await shot('5-impostazioni'); await btn('Scollega nonno@yahoo.example').click(); await btn('Scollega casella').click(); await p.getByText('Casella: io@gmail.example').waitFor()
+    down = false; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.waitForFunction(() => !document.querySelector('.problem')); ok('Yahoo torna')
+    await btn('Impostazioni').click(); await shot('5-impostazioni'); await btn('Scollega nonno@yahoo.example').click(); await btn('Scollega casella').click(); await btn('Impostazioni').click(); await btn('Scollega io@gmail.example').waitFor(); assert.equal(await btn('Scollega nonno@yahoo.example').count(), 0); await btn('Chiudi senza salvare').click()
     await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); assert.equal(await p.getByText('Acqua dicembre').count(), 0)
     const left = await app.evaluate(({ safeStorage }, d) => ['casella.bin', 'copia.bin'].map((f) => safeStorage.decryptString(process.getBuiltinModule('fs').readFileSync(d + '/' + f))).join(''), dir)
     assert(left.includes('io@gmail.example') && !/nonno@yahoo|yahooyahoo|Acqua dicembre/.test(left)); ok('Yahoo scollegato senza lasciare password o mail')

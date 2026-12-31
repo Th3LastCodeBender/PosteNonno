@@ -19,13 +19,13 @@ I file .dmg: arm64 per i Mac con chip Apple (M1 e successivi), x64 per quelli In
 
 ## Collegare le caselle
 
-Si possono collegare più caselle, Gmail e Yahoo: la prima con "Collega la posta", le altre da
-Impostazioni > "Aggiungi casella". Le mail stanno tutte insieme; i pulsanti in alto ne mostrano una sola.
+Si possono collegare più caselle, Gmail e Yahoo: la prima da Impostazioni > "Collega la posta", le altre da
+Impostazioni > "Aggiungi casella". Le mail stanno tutte insieme; da Impostazioni se ne può mostrare una sola.
 
 ### Gmail
 
 1. Attiva la verifica in due passaggi sull'account Google.
-2. Nell'app: "Collega la posta" > "Gmail" > "Apri la pagina di Google", crea una password per le app.
+2. Nell'app: Impostazioni > "Collega la posta" > "Gmail" > "Apri la pagina di Google", crea una password per le app.
 3. Inserisci indirizzo e password per le app (non quella solita).
 
 ### Yahoo
@@ -56,6 +56,12 @@ un'etichetta. Scrivendo il destinatario, l'app propone gli indirizzi delle ultim
 
 Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indirizzo) e da DuckDuckGo
 (che riceve il dominio). Si spengono da Impostazioni.
+
+## Aspetto
+
+Da Impostazioni, l'ingranaggio in alto a destra, si scelgono la grandezza dei caratteri e il tema scuro, e si possono
+nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etichette (restano sulle mail),
+"Seleziona tutte" e i titoli delle colonne. La finestra si sposta trascinando il titolo.
 
 ## Avvisi e aggiornamenti
 

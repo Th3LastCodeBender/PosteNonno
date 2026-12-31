@@ -115,6 +115,8 @@ export interface PostaApi {
   connect: (kind: Kind, email: string, password: string, name: string) => Promise<Result<AccountInfo[]>>
   options: () => Promise<Result<Options>>
   setOptions: (options: Options) => Promise<Result<Options>>
+  /** Colora di scuro anche la cornice della finestra. */
+  setDark: (dark: boolean) => Promise<Result<void>>
   /** Versione nuova già pronta, o vuoto. */
   readyVersion: () => Promise<Result<string>>
   installUpdate: () => Promise<Result<void>>

@@ -2,27 +2,25 @@ import { FOLDER_NAMES, type Category, type Folder } from '../types'
 import { Icon } from './Icon'
 
 const MAIN: Folder[] = ['sent', 'archive', 'trash']
-export const TEXT_SIZES = [18, 21, 24]
 
 interface Props {
   folder: Folder
   unread: number
   /** Si stanno guardando le mail con la stella. */
   starred: boolean
-  textSize: number
   locked: boolean
   onOpen: (folder: Folder) => void
-  labels: Category[]
+  /** null: etichette nascoste. */
+  labels: Category[] | null
   /** Etichetta aperta. */
   label: string | null
   onLabel: (id: string) => void
   onNewLabel: () => void
   onStarred: () => void
   onWrite: () => void
-  onTextSize: (size: number) => void
 }
 
-export function Sidebar({ folder, unread, starred, textSize, locked, labels, label, onLabel, onNewLabel, onOpen, onStarred, onWrite, onTextSize }: Props) {
+export function Sidebar({ folder, unread, starred, locked, labels, label, onLabel, onNewLabel, onOpen, onStarred, onWrite }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -51,7 +49,7 @@ export function Sidebar({ folder, unread, starred, textSize, locked, labels, lab
         </button>
         {MAIN.map(item)}
       </nav>
-      <nav className="labels" aria-label="Etichette">
+      {labels && <nav className="labels" aria-label="Etichette">
         <h2>Etichette</h2>
         {labels.map((l) => (
           <button
@@ -70,23 +68,9 @@ export function Sidebar({ folder, unread, starred, textSize, locked, labels, lab
           <Icon name="plus" />
           <span>Nuova etichetta</span>
         </button>
-      </nav>
+      </nav>}
       <div className="sidebar-end">
         {item('spam')}
-        <div className="text-size" role="group" aria-label="Grandezza del testo">
-          <span>Testo</span>
-          {TEXT_SIZES.map((size, i) => (
-            <button
-              key={size}
-              style={{ fontSize: `${0.8 + i * 0.25}rem` }}
-              aria-label={['Testo normale', 'Testo grande', 'Testo molto grande'][i]}
-              aria-pressed={textSize === size}
-              onClick={() => onTextSize(size)}
-            >
-              A
-            </button>
-          ))}
-        </div>
       </div>
     </aside>
   )

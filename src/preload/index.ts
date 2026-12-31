@@ -10,6 +10,7 @@ function listen<T>(event: string, work: (value: T) => void): () => void {
 const api: PostaApi = {
   options: () => ipcRenderer.invoke('options'),
   setOptions: (options) => ipcRenderer.invoke('setOptions', options),
+  setDark: (dark) => ipcRenderer.invoke('setDark', dark),
   readyVersion: () => ipcRenderer.invoke('readyVersion'),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),
   onNews: (work) => listen('news', work),

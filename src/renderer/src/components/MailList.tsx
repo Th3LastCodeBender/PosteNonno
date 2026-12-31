@@ -17,6 +17,10 @@ interface Props {
   boxOf?: ((mail: Mail) => string) | undefined
   emptyText: string
   selected: Set<string>
+  /** Mostra la casella "Seleziona tutte". */
+  selectAll: boolean
+  /** Mostra i titoli delle colonne. */
+  titles: boolean
   /** Stesse azioni per una riga o per tutte quelle selezionate. */
   actionsFor: (mails: Mail[], bulk: boolean) => Action[]
   onSelect: (ids: string[], on: boolean) => void
@@ -24,15 +28,17 @@ interface Props {
   onOpen: (mail: Mail) => void
 }
 
-export function MailList({ mails, categories, boxOf, emptyText, selected, actionsFor, onSelect, onStar, onOpen }: Props) {
+export function MailList({ mails, categories, boxOf, emptyText, selected, selectAll, titles, actionsFor, onSelect, onStar, onOpen }: Props) {
   if (mails.length === 0) return <p className="empty">{emptyText}</p>
   const picked = mails.filter((m) => selected.has(m.id))
   const all = picked.length === mails.length
+  const count = picked.length === 1 ? '1 selezionata' : `${picked.length} selezionate`
 
   return (
     <>
-      <div className="bulk" role="group" aria-label="Azioni sulle mail selezionate">
-        <label className="pick">
+      {/* Con delle mail scelte la riga serve comunque: ci sono i pulsanti. */}
+      {(selectAll || picked.length > 0) && <div className="bulk" role="group" aria-label="Azioni sulle mail selezionate">
+        {selectAll ? <label className="pick">
           <input
             type="checkbox"
             checked={all}
@@ -41,18 +47,18 @@ export function MailList({ mails, categories, boxOf, emptyText, selected, action
             }}
             onChange={() => onSelect(mails.map((m) => m.id), !all)}
           />
-          <span>{picked.length === 0 ? 'Seleziona tutte' : picked.length === 1 ? '1 selezionata' : `${picked.length} selezionate`}</span>
-        </label>
+          <span>{picked.length === 0 ? 'Seleziona tutte' : count}</span>
+        </label> : <span className="picked-count">{count}</span>}
         {picked.length > 0 &&
           actionsFor(picked, true).map((a) => (
             <button key={a.label} className={a.danger ? 'btn danger' : 'btn'} onClick={a.run}>
               <Icon name={a.icon} /> {a.label}
             </button>
           ))}
-      </div>
+      </div>}
       <div className={boxOf ? 'table many' : 'table'}>
       {/* Stessa struttura delle righe, così ogni titolo sta sopra la sua colonna. */}
-      <div className="line head" aria-hidden="true">
+      {titles && <div className="line head" aria-hidden="true">
         <span className="pick" />
         <span className="star" />
         <div className="row">
@@ -67,7 +73,7 @@ export function MailList({ mails, categories, boxOf, emptyText, selected, action
           </span>
           <time>Data</time>
         </div>
-      </div>
+      </div>}
       <ul className="list">
         {mails.map((mail) => {
           const own = categories.filter((c) => mail.categoryIds.includes(c.id))

@@ -42,7 +42,7 @@ const { MAILS, serve, env, text } = require('./finto-gmail.cjs')
   const now = () => { const [, d, m, y, t] = new Date().toUTCString().match(/, (\d+) (\w+) (\d+) ([\d:]+)/); return `${d}-${m}-${y} ${t} +0000` }
   const arrive = (id, subject, name, more = {}) => { MAILS[id] = { gid: '180000000000000000' + id, place: 'all', labels: new Set(['\\Inbox']), seen: false, date: now(), env: env(subject, name, name.toLowerCase()), body: text('PLAIN', 10), parts: { 1: 'Testo di ' + subject }, ...more } }
   try {
-    await btn('Collega la posta').click(); await p.getByLabel('Indirizzo Gmail').fill('io@gmail.example'); await p.getByLabel('Password per le app').fill('abcdefghijklmnop'); await btn('Collega').click()
+    await btn('Impostazioni').click(); await btn('Collega la posta').click(); await p.getByLabel('Indirizzo Gmail').fill('io@gmail.example'); await p.getByLabel('Password per le app').fill('abcdefghijklmnop'); await btn('Collega').click()
     await p.getByText('Perché no').waitFor(); await p.waitForTimeout(1500); assert.deepEqual(await notes(), []); ok('niente avvisi per le mail che c’erano già')
     arrive(10, 'Torta', 'Marta'); await until(async () => (await notes()).length === 1, 'avviso'); assert.deepEqual(await notes(), [['Mail da Marta', 'Torta']])
     await p.locator('.list .row', { hasText: 'Torta' }).waitFor(); ok('avviso e mail subito in elenco')
