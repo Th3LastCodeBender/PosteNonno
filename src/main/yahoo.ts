@@ -1,6 +1,6 @@
 import type { ImapFlow, ListResponse, SearchObject } from 'imapflow'
 import type { Contact, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
-import { FIELDS, GONE, LIMIT, Mailbox } from './mailbox'
+import { GONE, LIMIT, Mailbox } from './mailbox'
 
 // Su Yahoo un'etichetta è una cartella: ogni mail sta in un posto solo, quindi ha al massimo un'etichetta.
 
@@ -11,12 +11,32 @@ const SPECIAL: Record<Exclude<Folder, 'inbox'>, string> = {
   spam: '\\Junk'
 }
 const ARCHIVE = 'Archive'
+/** L'archivio intero sono tante cartelle: per un po' si riusa quello appena letto. */
+const KEEP = 5 * 60_000
 
 export class Yahoo extends Mailbox {
   protected readonly host = 'imap.mail.yahoo.com'
   protected readonly testPort = 'POSTA_TEST_IMAP_YAHOO'
   /** Posizione dopo uno spostamento, se la ricerca col codice non la trova ancora. */
   private readonly moved = new Map<string, { path: string; uid: number }>()
+
+  private readonly kept = new Map<string, { at: number; mails: Mail[] }>()
+  private version = 0
+  private searches = 0
+
+  protected override changed(): void {
+    this.kept.clear()
+    this.version++
+  }
+
+  private async keptMails(path: string): Promise<Mail[]> {
+    const old = this.kept.get(path)
+    if (old && Date.now() - old.at < KEEP) return old.mails
+    const { version } = this
+    const mails = await this.mails(path)
+    if (version === this.version) this.kept.set(path, { at: Date.now(), mails })
+    return mails
+  }
 
   protected sort(boxes: ListResponse[]) {
     const paths = new Map<Folder, string>([['inbox', 'INBOX']])
@@ -46,7 +66,7 @@ export class Yahoo extends Mailbox {
 
   private async mails(path: string, uids?: number[]): Promise<Mail[]> {
     const found = await this.inPath(path, true, async (c) =>
-      !uids ? this.latest(c) : uids.length === 0 ? [] : c.fetchAll(uids, FIELDS, { uid: true })
+      !uids ? this.latest(c) : uids.length === 0 ? [] : this.heads(c, uids, true)
     )
     const folder = this.folderOf(path)
     const labels = this.labels.has(path) ? [path] : []
@@ -67,7 +87,7 @@ export class Yahoo extends Mailbox {
     if (folder !== 'archive') return this.mails(await this.pathOf(folder))
     if (view) return this.labels.has(view) ? this.mails(view) : []
     const archive = this.paths.get('archive')
-    return this.severalPaths([...(archive ? [archive] : []), ...(view === null ? this.labels : [])], (p) => this.mails(p))
+    return this.severalPaths([...(archive ? [archive] : []), ...(view === null ? this.labels : [])], (p) => this.keptMails(p))
   }
 
   async unread(): Promise<Record<Tab, number>> {
@@ -84,8 +104,11 @@ export class Yahoo extends Mailbox {
     const wanted: SearchObject[] =
       query === 'is:starred' ? [{ flagged: true }] : query.split(/\s+/).filter(Boolean).map((text) => ({ text }))
     if (wanted.length === 0) return []
+    const mine = ++this.searches
     const out = new Set([this.paths.get('trash'), this.paths.get('spam')])
     return this.severalPaths(this.places().filter((p) => !out.has(p)), async (path) => {
+      // Ha già scritto altro: inutile continuare a cercare le parole di prima.
+      if (mine !== this.searches) return []
       const uids = await this.inPath(path, true, async (c) => {
         let found: number[] | null = null
         for (const one of wanted) {
@@ -118,6 +141,7 @@ export class Yahoo extends Mailbox {
         const uids = await this.findAll(c, some)
         if (uids.size === 0) return
         await work(c, uids, path)
+        this.changed()
         left = left.filter((gid) => !uids.has(gid))
       })
     }

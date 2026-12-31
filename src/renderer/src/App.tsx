@@ -56,7 +56,9 @@ const isBool = (value: unknown) => typeof value === 'boolean'
 const NO_CATEGORY = ''
 // Per un minuto dopo uno spostamento vale quello che si vede qui: Gmail può metterci un po' ad aggiornarsi.
 const SETTLE = 60_000
-const REFRESH = 2 * 60_000
+// Le mail nuove le annuncia il controllo di ogni minuto; questo serve a chi usa anche il telefono.
+const REFRESH = 10 * 60_000
+const RETRY = 60_000
 
 /** Etichette vere: il colore dipende dal nome, così resta sempre lo stesso. */
 const fromNames = (names: string[]): Category[] =>
@@ -119,6 +121,7 @@ export function App() {
   const [found, setFound] = useState<Mail[]>([])
   const [loading, setLoading] = useState(false)
   const [problems, setProblems] = useState<Record<string, string>>({})
+  const troubled = Object.keys(problems).length > 0
   const [tick, setTick] = useState(0)
   const [version, setVersion] = useState('')
   // Dove tornare dopo "Rimetti a posto": dall'archivio e, a parte, dal cestino.
@@ -202,9 +205,10 @@ export function App() {
 
   useEffect(() => {
     if (!real) return
-    const timer = setInterval(() => setTick((n) => n + 1), REFRESH)
+    // Durante una pausa la domanda si ferma nell'app, senza arrivare al servizio.
+    const timer = setInterval(() => setTick((n) => n + 1), troubled ? RETRY : REFRESH)
     return () => clearInterval(timer)
-  }, [real])
+  }, [real, troubled])
 
   useEffect(() => {
     for (const { email } of accounts)
@@ -241,13 +245,16 @@ export function App() {
     if (!real) return
     let stale = false
     setLoading(true)
-    setProblems({})
+    const solved = (email: string) =>
+      setProblems((all) => (email in all ? Object.fromEntries(Object.entries(all).filter(([key]) => key !== email)) : all))
     // Ogni casella per conto suo: se una è lenta o non risponde, l'altra si vede lo stesso.
     const loadOne = async (email: string) => {
       try {
         if (search) {
           const list = await call(window.posta.search(email, search))
-          if (!stale) setFound((old) => [...drop(old, email), ...refreshed(old, list)])
+          if (stale) return
+          setFound((old) => [...drop(old, email), ...refreshed(old, list)])
+          solved(email)
           return
         }
         if (!mails.some((m) => m.account === email && inView(m))) {
@@ -255,7 +262,10 @@ export function App() {
           if (!stale) setMails((old) => merge(old, saved, email))
         }
         const list = await call(window.posta.list(email, folder, view))
-        if (!stale) setMails((old) => merge(old, list, email))
+        if (!stale) {
+          setMails((old) => merge(old, list, email))
+          solved(email)
+        }
         if (folder === 'inbox') countUnread([email])
       } catch (e) {
         if (stale) return
@@ -269,7 +279,7 @@ export function App() {
       if (!stale) setLoading(false)
     }
     // Nella ricerca aspetta che abbia finito di scrivere.
-    const timer = setTimeout(() => void load(), search && !starView ? 600 : 0)
+    const timer = setTimeout(() => void load(), search && !starView ? 1000 : 0)
     return () => {
       stale = true
       clearTimeout(timer)
@@ -314,7 +324,7 @@ export function App() {
     }
     patch(mail.id, { unread: false })
     settle([mail])
-    call(window.posta.read(mail.id))
+    call(window.posta.read(mail.id, mail.unread))
       .then((body) => {
         patch(mail.id, { body, loaded: true })
         if (mail.unread && mail.account) countUnread([mail.account])
@@ -928,7 +938,7 @@ export function App() {
           }}
           loading={loading}
           onRefresh={() => {
-            setTick((n) => n + 1)
+            void window.posta.refresh().then(() => setTick((n) => n + 1))
             setDialog(null)
           }}
           writing={draft !== null}

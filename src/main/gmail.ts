@@ -1,6 +1,6 @@
 import type { FetchMessageObject, ImapFlow, ListResponse } from 'imapflow'
 import type { Contact, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
-import { FIELDS, GONE, LIMIT, Mailbox } from './mailbox'
+import { GONE, LIMIT, Mailbox } from './mailbox'
 
 // Su Gmail una mail è una sola e ha delle etichette: archiviare vuol dire togliere "Posta in arrivo".
 // Le etichette sono le stesse che si vedono nell'app.
@@ -58,7 +58,7 @@ export class Gmail extends Mailbox {
     }
     if (all.size === 0) return []
     const last = [...all].sort((a, b) => a - b).slice(-LIMIT)
-    return (await c.fetchAll(last, FIELDS, { uid: true })).map((m) => this.mail(view, m))
+    return (await this.heads(c, last, true)).map((m) => this.mail(view, m))
   }
 
   /** Chi non è in una scheda speciale sta in "Principale": così nessuna mail resta nascosta. */
@@ -82,7 +82,7 @@ export class Gmail extends Mailbox {
       const all = (await c.search({ all: true }, { uid: true })) || []
       const last = all.filter((uid) => !view || tabOf(uid) === view).sort((a, b) => a - b).slice(-LIMIT)
       if (last.length === 0) return []
-      return (await c.fetchAll(last, FIELDS, { uid: true })).map((m) => ({ ...this.mail('inbox', m), tab: tabOf(m.uid) }))
+      return (await this.heads(c, last, true)).map((m) => ({ ...this.mail('inbox', m), tab: tabOf(m.uid) }))
     })
   }
 

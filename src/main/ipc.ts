@@ -33,10 +33,23 @@ const PASSWORD_PAGES: Record<Kind, string> = {
   gmail: 'https://myaccount.google.com/apppasswords',
   yahoo: 'https://login.yahoo.com/account/security'
 }
+const CONTACTS_EVERY = 24 * 60 * 60_000
 let temp = ''
 const boxes = new Map<string, Mailbox>()
 
 const boxFor = (account: Account): Mailbox => (account.kind === 'yahoo' ? new Yahoo(account) : new Gmail(account))
+/** Da qui in poi quello che la casella sa resta anche a computer spento. */
+function remember(box: Mailbox): void {
+  const { email } = box.account
+  box.memory = {
+    get: () => copy.box(email),
+    change: (work) => {
+      // Se nel frattempo è stata scollegata, non deve restarne traccia.
+      if (boxes.get(email) === box) copy.keepBox(email, work)
+    }
+  }
+}
+
 const infos = (): AccountInfo[] => [...boxes.values()].map(({ account: { kind, email, name } }) => ({ kind, email, name }))
 const kindOf = (value: unknown): Kind => (value === 'yahoo' ? 'yahoo' : 'gmail')
 
@@ -100,17 +113,19 @@ function several<T>(value: T[]): T[] {
   return value
 }
 
-async function read(id: unknown): Promise<string> {
+async function read(id: unknown, unread: unknown): Promise<string> {
   const { box, gid } = mailOf(id)
-  const saved = copy.box(box.account.email).bodies[gid]
-  try {
-    const body = await ask(box, (b) => b.read(gid))
-    copy.keepBody(box.account.email, gid, body)
-    return body
-  } catch (error) {
-    if (saved !== undefined) return saved
-    throw error
+  const { email } = box.account
+  const saved = copy.box(email).bodies[gid]
+  copy.markedInCopy(email, gid, { unread: false })
+  // Il testo di una mail non cambia mai: se c'è già, al servizio si dice solo che è stata letta.
+  if (saved !== undefined) {
+    if (unread === true) void box.mark([gid], folderOf(String(id).split(':')[0]), 'unread', false).catch(() => undefined)
+    return saved
   }
+  const body = await ask(box, (b) => b.read(gid))
+  copy.keepBody(email, gid, body)
+  return body
 }
 
 async function categories(box: Mailbox, work: (box: Mailbox) => Promise<string[]>): Promise<string[]> {
@@ -177,12 +192,17 @@ async function readContacts(): Promise<Contact[]> {
   }
   const list = [...all.values()].sort((a, b) => b.score - a.score).slice(0, 2000)
   // Nel frattempo una casella può essere stata aggiunta o tolta.
-  if (used.length === boxes.size && used.every((b) => boxes.get(b.account.email) === b)) copy.keep((c) => (c.contacts = list))
+  if (used.length === boxes.size && used.every((b) => boxes.get(b.account.email) === b)) copy.keep((c) => {
+      c.contacts = list
+      // Se una casella non ha risposto si riprova al prossimo avvio.
+      c.contactsAt = results.every((r) => r.status === 'fulfilled') ? Date.now() : 0
+    })
   return list
 }
 
-/** Subito quelli già noti; una volta per avvio si rileggono dalle caselle. */
+/** Subito quelli già noti; una volta al giorno si rileggono dalle caselle. */
 async function contacts(): Promise<Contact[]> {
+  if (Date.now() - copy.local().contactsAt < CONTACTS_EVERY) return copy.local().contacts
   reading ??= readContacts().catch(() => {
     reading = null
     return copy.local().contacts
@@ -218,7 +238,11 @@ async function sendMail(mail: Outgoing): Promise<string> {
 }
 
 export function setupIpc(screen: Screen): void {
-  for (const account of loadAccounts()) boxes.set(account.email, boxFor(account))
+  for (const account of loadAccounts()) {
+    const box = boxFor(account)
+    boxes.set(account.email, box)
+    remember(box)
+  }
   powerMonitor.on('resume', () => boxes.forEach((b) => b.drop()))
   app.on('quit', () => {
     copy.flush()
@@ -272,6 +296,9 @@ export function setupIpc(screen: Screen): void {
         throw error
       }
       old?.close()
+      remember(box)
+      box.memory.change((b) => (b.pause = undefined))
+      copy.keep((c) => (c.contactsAt = 0))
     } catch (error) {
       box.close()
       throw error
@@ -289,6 +316,7 @@ export function setupIpc(screen: Screen): void {
     else copy.forgetBox(box.account.email)
     return infos()
   })
+  handle('refresh', () => boxes.forEach((b) => b.refresh()))
   handle('saved', (email, folder, view) => copy.box(boxOf(email).account.email).lists[`${folderOf(folder)}|${String(view)}`] ?? [])
   handle('list', async (email, folder, view) => {
     const box = boxOf(email)
@@ -299,14 +327,18 @@ export function setupIpc(screen: Screen): void {
     return list
   })
   handle('move', (moves) =>
-    split(moves as Move[], (m) => m.id, (box, items) =>
-      box.move(items.map(({ gid, item }) => ({ id: gid, from: placeOf(item.from), to: placeOf(item.to) })))
-    )
+    split(moves as Move[], (m) => m.id, async (box, items) => {
+      const list = items.map(({ gid, item }) => ({ id: gid, from: placeOf(item.from), to: placeOf(item.to) }))
+      await box.move(list)
+      for (const { id, to } of list) copy.movedInCopy(box.account.email, id, to)
+    })
   )
   handle('mark', (ids, folder, flag, on) =>
-    split(ids as string[], (id) => id, (box, items) =>
-      box.mark(items.map((i) => i.gid), folderOf(folder), flag === 'starred' ? 'starred' : 'unread', on === true)
-    )
+    split(ids as string[], (id) => id, async (box, items) => {
+      const kind = flag === 'starred' ? 'starred' : 'unread'
+      await box.mark(items.map((i) => i.gid), folderOf(folder), kind, on === true)
+      for (const { gid } of items) copy.markedInCopy(box.account.email, gid, { [kind]: on === true })
+    })
   )
   handle('unread', (email) => ask(boxOf(email), (b) => b.unread()))
   handle('categories', (email) => {

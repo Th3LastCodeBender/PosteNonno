@@ -4,6 +4,7 @@ import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStruc
 import type { Readable } from 'node:stream'
 import { KIND_NAMES, type Attachment, type Contact, type Flag, type Folder, type Mail, type Move, type Tab } from '../renderer/src/types'
 import type { Account } from './account'
+import type { Box, Head, Pause } from './copy'
 
 // Quello che Gmail e Yahoo hanno in comune: collegamento, lettura, documenti, indirizzi.
 // Ogni modifica tocca solo le mail scelte, trovate col loro codice fisso, e niente viene mai
@@ -12,6 +13,39 @@ import type { Account } from './account'
 export const LIMIT = 100
 const MAX_TEXT = 2 * 1024 * 1024
 export const FIELDS = { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true, labels: true } as const
+/** Quello che può cambiare: basta questo per le mail già conosciute. */
+const LIGHT = { uid: true, flags: true, labels: true } as const
+const HEAD = { uid: true, envelope: true, bodyStructure: true, internalDate: true } as const
+const MAX_HEADS = 400
+const MINUTE = 60_000
+/** Quanti minuti lasciare in pace il servizio, sempre di più a ogni rifiuto di fila. */
+const PAUSES: Record<Pause['kind'], number[]> = { net: [1, 2, 5, 15, 30], refused: [15, 30, 60], limit: [30, 60, 120] }
+const FOLDERS_EVERY = 30 * MINUTE
+
+/** Dove la casella tiene quello che sa già. */
+export interface Memory {
+  get: () => Pick<Box, 'heads' | 'pause'>
+  change: (work: (box: Pick<Box, 'heads' | 'pause'>) => void) => void
+}
+
+function volatile(): Memory {
+  const box: Pick<Box, 'heads' | 'pause'> = {}
+  return { get: () => box, change: (work) => work(box) }
+}
+
+/** Il servizio dice che gli si chiede troppo. */
+function limited(error: unknown): boolean {
+  const e = error as { code?: string; serverResponseCode?: string; response?: unknown; responseText?: string }
+  return (
+    e.code === 'ETHROTTLE' ||
+    /^(LIMIT|UNAVAILABLE|INUSE)$/i.test(e.serverResponseCode ?? '') ||
+    /rate limit|too many|try again later/i.test(`${typeof e.response === 'string' ? e.response : ''} ${e.responseText ?? ''}`)
+  )
+}
+
+/** Manca internet: il servizio non ha nemmeno sentito la richiesta. */
+const offline = (error: unknown) => /^(ENOTFOUND|EAI_AGAIN|ENET\w+|EHOST\w+)$/.test((error as { code?: string }).code ?? '')
+
 export const GONE = 'Questa mail non c’è più.'
 const UNKNOWN = 'Qualcosa non ha funzionato. Riprova tra poco.'
 
@@ -66,6 +100,7 @@ const ROBOT = /no-?_?reply|do-?not-?reply|non-?rispondere|mailer-daemon|notifica
 
 export function explain(error: unknown, name = 'la casella'): string {
   const e = error as { message?: string; authenticationFailed?: boolean; code?: string; responseStatus?: string }
+  if (limited(error)) return `${name} ha ricevuto troppe richieste e chiede una pausa.`
   if (e.authenticationFailed) return `${name} non accetta l’indirizzo o la password. Serve la password per le app, non quella solita.`
   if (/^(ENOTFOUND|EAI_AGAIN|ECONN\w+|ENET\w+|EHOST\w+|ETIMEDOUT|EPIPE|NoConnection|EConnectionClosed|ClosedAfterConnect\w+|\w*(TIMEOUT|Timeout))$/.test(e.code ?? ''))
     return `Non riesco a collegarmi a ${name}. Controlla che internet funzioni.`
@@ -84,6 +119,9 @@ export abstract class Mailbox {
   protected labels = new Set<string>()
   /** In quale cartella del server si trova ogni mail, per non cercarla ogni volta. */
   protected readonly where = new Map<string, string>()
+  /** Finché la casella non è fra quelle collegate, ricorda solo finché è accesa. */
+  memory: Memory = volatile()
+  private foldersAt = 0
 
   constructor(readonly account: Account) {
     this.name = KIND_NAMES[account.kind]
@@ -117,23 +155,63 @@ export abstract class Mailbox {
     })
     // Senza questo, una caduta di rete chiuderebbe l'app.
     c.on('error', () => undefined)
+    const born = Date.now()
     c.on('close', () => {
-      if (this.client === c) this.client = null
+      if (this.client !== c) return
+      this.client = null
+      // Chiuso appena aperto: riaprirlo subito, all'infinito, è quello che fa arrabbiare il servizio.
+      if (Date.now() - born < 2 * MINUTE) this.rest(Object.assign(new Error(), { code: 'EConnectionClosed' }))
     })
-    await c.connect()
-    await this.readFolders(c)
+    try {
+      await c.connect()
+      await this.readFolders(c)
+    } catch (error) {
+      c.close()
+      this.rest(error)
+      throw error
+    }
     return c
   }
+
+  /** Dopo un rifiuto si aspetta, anche se nel frattempo l'app viene chiusa e riaperta. */
+  private rest(error: unknown): void {
+    if (this.closed || offline(error)) return
+    const kind = limited(error) ? 'limit' : (error as { authenticationFailed?: boolean }).authenticationFailed ? 'refused' : 'net'
+    const last = this.memory.get().pause
+    const count = last && Date.now() - last.until < 60 * MINUTE ? last.count + 1 : 1
+    const steps = PAUSES[kind]
+    const until = Date.now() + steps[Math.min(count, steps.length) - 1]! * MINUTE
+    this.memory.change((box) => (box.pause = { until, count, kind, message: explain(error, this.name) }))
+  }
+
+  private checkPause(): void {
+    const pause = this.memory.get().pause
+    if (!pause || pause.until <= Date.now()) return
+    const at = new Date(pause.until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+    throw new Error(`${pause.message} Riprovo da solo alle ${at}.`)
+  }
+
+  /** "Aggiorna": rilegge tutto. Se è stato il servizio a chiedere una pausa, la pausa resta. */
+  refresh(): void {
+    this.foldersAt = 0
+    this.changed()
+    if (this.memory.get().pause?.kind === 'net') this.memory.change((box) => (box.pause = undefined))
+  }
+
+  /** Qualcosa è cambiato nella casella: quello che si teneva da parte non vale più. */
+  protected changed(): void {}
 
   protected async readFolders(c: ImapFlow): Promise<void> {
     const { paths, labels } = this.sort(await c.list())
     this.paths = paths
     this.labels = labels
+    this.foldersAt = Date.now()
   }
 
   protected async connected(): Promise<ImapFlow> {
     if (this.closed) throw new Error('Questa casella non è più collegata.')
     if (this.client?.usable) return this.client
+    if (!this.connecting) this.checkPause()
     this.connecting ??= this.open().finally(() => {
       this.connecting = null
     })
@@ -168,6 +246,12 @@ export abstract class Mailbox {
     const lock = await c.getMailboxLock(path, { readOnly })
     try {
       return await work(c)
+    } catch (error) {
+      if (limited(error)) {
+        this.rest(error)
+        this.drop()
+      }
+      throw error
     } finally {
       lock.release()
     }
@@ -262,10 +346,30 @@ export abstract class Mailbox {
     }
   }
 
+  /** Delle mail già viste si chiede solo se sono lette; il resto è nella copia. */
+  protected async heads(c: ImapFlow, range: string | number[], uid: boolean): Promise<FetchMessageObject[]> {
+    const light = await c.fetchAll(range, LIGHT, { uid })
+    if (!c.mailbox || light.length === 0) return light
+    const { path } = c.mailbox
+    const validity = String(c.mailbox.uidValidity)
+    const saved = this.memory.get().heads?.[path]
+    const mails: Record<string, Head> = saved?.validity === validity ? { ...saved.mails } : {}
+    const missing = light.filter((m) => !mails[m.uid]).map((m) => m.uid)
+    if (missing.length > 0) {
+      for (const { uid: n, envelope, bodyStructure, internalDate, emailId } of await c.fetchAll(missing, HEAD, { uid: true }))
+        mails[n] = { envelope, bodyStructure, internalDate, emailId } as Head
+      // Le chiavi numeriche sono in ordine: escono le mail più vecchie.
+      for (const old of Object.keys(mails).slice(0, -MAX_HEADS)) if (!light.some((m) => String(m.uid) === old)) delete mails[old]
+      this.memory.change((box) => ((box.heads ??= {})[path] = { validity, mails }))
+    }
+    // Una mail può sparire fra una domanda e l'altra.
+    return light.filter((m) => mails[m.uid]).map((m) => ({ ...m, ...mails[m.uid] }))
+  }
+
   protected async latest(c: ImapFlow): Promise<FetchMessageObject[]> {
     await c.noop()
     const total = c.mailbox ? c.mailbox.exists : 0
-    return total === 0 ? [] : c.fetchAll(`${Math.max(1, total - LIMIT + 1)}:*`, FIELDS)
+    return total === 0 ? [] : this.heads(c, `${Math.max(1, total - LIMIT + 1)}:*`, false)
   }
 
   /** Mail di Ricevute da non annunciare, come le promozioni. */
@@ -317,6 +421,7 @@ export abstract class Mailbox {
         pieces.push(html ? plain(text) : text)
       }
       if (!m.flags?.has('\\Seen')) await c.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => false)
+      this.changed()
       return pieces.join('\n\n').replace(/\r\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim() || '(Questa mail non contiene testo.)'
     })
   }
@@ -368,7 +473,8 @@ export abstract class Mailbox {
   abstract contacts(): Promise<Contact[]>
 
   async categories(): Promise<string[]> {
-    await this.readFolders(await this.connected())
+    const c = await this.connected()
+    if (Date.now() - this.foldersAt > FOLDERS_EVERY) await this.readFolders(c)
     return [...this.labels].sort((a, b) => a.localeCompare(b, 'it'))
   }
 
@@ -380,6 +486,8 @@ export abstract class Mailbox {
       const known = explain(error, this.name)
       throw new Error(known === UNKNOWN ? `${this.name} non accetta questo nome. Provane un altro.` : known)
     }
+    this.foldersAt = 0
+    this.changed()
     return this.categories()
   }
 

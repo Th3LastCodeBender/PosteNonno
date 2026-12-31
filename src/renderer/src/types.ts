@@ -127,6 +127,8 @@ export interface PostaApi {
   setName: (name: string) => Promise<Result<string>>
   disconnect: (email: string) => Promise<Result<AccountInfo[]>>
   /** view: in Archivio null tutto, '' senza etichetta, o un'etichetta; in Ricevute la scheda o null. */
+  /** Da chiamare prima di rileggere, quando lo chiede chi usa l'app. */
+  refresh: () => Promise<Result<void>>
   saved: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   list: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   move: (moves: Move[]) => Promise<Result<void>>
@@ -138,7 +140,8 @@ export interface PostaApi {
   renameCategory: (email: string, id: string, name: string) => Promise<Result<string[]>>
   deleteCategory: (email: string, id: string) => Promise<Result<string[]>>
   search: (email: string, query: string) => Promise<Result<Mail[]>>
-  read: (id: string) => Promise<Result<string>>
+  /** unread: risultava da leggere, quindi va segnata letta. */
+  read: (id: string, unread: boolean) => Promise<Result<string>>
   /** Torna un avviso, di solito vuoto. */
   send: (mail: Outgoing) => Promise<Result<string>>
   scanners: () => Promise<Result<Scanner[]>>

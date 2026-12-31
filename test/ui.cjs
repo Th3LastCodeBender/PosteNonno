@@ -31,7 +31,8 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
       const head = document.querySelector('.head .row')
       return Math.max(...[...document.querySelectorAll('.list .row')].flatMap((r) => ['.who', '.content', '.docs', 'time'].flatMap((s) => x(r, s).map((v, i) => Math.abs(v - x(head, s)[i])))))
     })
-    assert.equal(await p.locator('.head').innerText().then((t) => t.toLowerCase().split(/\n+/).join('|')), 'mittente|contenuto|documenti allegati|data')
+    // Su uno schermo piccolo, come quello di GitHub, "Documenti" si nasconde apposta.
+    assert.match(await p.locator('.head').innerText().then((t) => t.toLowerCase().split(/\n+/).join('|')), /^mittente\|contenuto\|(documenti )?allegati\|data$/)
     assert(await skew() < 1); ok('titoli allineati alle colonne')
     await p.locator('.list .row').first().click(); await shot('2-mail')
     await btn('Archivia').click(); await dlg('Aggiungi ad archivio').click()

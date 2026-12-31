@@ -17,7 +17,7 @@ const MAILS = [
   mail('AMyvYahoo_4-d', 'Sent', 'Vecchia inviata', 'Nonno', 'nonno', 10, 'Testo')
 ]
 const commands = []
-let down = false
+let down = false, limit = false
 
 function serve(sock) {
   let buf = Buffer.alloc(0), line = '', box = []
@@ -54,6 +54,7 @@ function serve(sock) {
     commands.push(rest.slice(0, 300))
     const up = rest.toUpperCase(), done = (s = 'OK fatto') => send(`${tag} ${s}`)
     if (/^(LOGIN|AUTHENTICATE)/.test(up)) {
+      if (limit) return done('NO [LIMIT] LOGIN Rate limit hit')
       const all = up.startsWith('AUTH') ? Buffer.from(rest.split(' ')[2] ?? '', 'base64').toString() : rest
       return all.includes('yahooyahooyahoo1') ? done() : done('NO [AUTHENTICATIONFAILED] Invalid credentials')
     }
@@ -191,6 +192,18 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     await app.close(); down = true; for (const x of socks) x.destroy(); [app, p] = await start()
     await p.getByText('nonno@yahoo.example: Non riesco a collegarmi a Yahoo').waitFor(); await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); await p.getByText('Saluti dal mare').waitFor(); await shot('4-yahoo-fermo'); ok('Yahoo fermo: Gmail funziona e di Yahoo resta la copia')
     down = false; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.waitForFunction(() => !document.querySelector('.problem')); ok('Yahoo torna')
+    const since = (n, what) => commands.slice(n).filter((c) => what.test(c)).length
+    const refresh = async () => { await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.waitForTimeout(700) }
+    await nav('Ricevute'); await p.waitForTimeout(500); await nav('Archivio'); await p.getByText('Saluti dal mare').waitFor(); await p.waitForTimeout(500)
+    let from = commands.length; await refresh(); assert(since(from, /FETCH/) > 0); assert.equal(since(from, /ENVELOPE|BODYSTRUCTURE/), 0); ok('le mail già viste non si riscaricano')
+    from = commands.length; await nav('Ricevute'); await nav('Archivio'); await p.waitForTimeout(700); assert.equal(since(from, /(EXAMINE|SELECT).*Bollette/), 0); ok('l’archivio appena letto non si rilegge')
+    from = commands.length; await row('Saluti dal mare').locator('.row').click(); await p.getByText('Qui si sta bene').waitFor(); await btn('Indietro').click(); await p.waitForTimeout(300); assert.equal(since(from, /BODY\.PEEK/), 0); ok('il testo già letto non si riscarica')
+    limit = true; for (const x of socks) x.destroy(); from = commands.length
+    for (let i = 0; i < 4; i++) await refresh()
+    await p.getByText('Yahoo ha ricevuto troppe richieste').waitFor(); await p.getByText('Saluti dal mare').waitFor(); assert.equal(since(from, /^(LOGIN|AUTH)/), 1); ok('Yahoo chiede una pausa: un tentativo solo, le mail restano')
+    await app.close(); [app, p] = await start(); await p.getByText('Riprovo da solo alle').waitFor(); await refresh(); assert.equal(since(from, /^(LOGIN|AUTH)/), 1); await shot('6-pausa'); ok('la pausa vale anche dopo aver riaperto Posta')
+    limit = false; await btn('Impostazioni').click(); await btn('Aggiungi casella').click(); await btn('Yahoo').click(); await p.getByLabel('Indirizzo Yahoo').fill('nonno@yahoo.example'); await p.getByLabel('Password per le app').fill('yahooyahooyahoo1'); await btn('Collega').click()
+    await p.waitForFunction(() => !document.querySelector('.problem') && !document.querySelector('dialog')); ok('ricollegata, la pausa finisce')
     await btn('Impostazioni').click(); await shot('5-impostazioni'); await btn('Scollega nonno@yahoo.example').click(); await btn('Scollega casella').click(); await btn('Impostazioni').click(); await btn('Scollega io@gmail.example').waitFor(); assert.equal(await btn('Scollega nonno@yahoo.example').count(), 0); await btn('Chiudi senza salvare').click()
     await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); assert.equal(await p.getByText('Acqua dicembre').count(), 0)
     const left = await app.evaluate(({ safeStorage }, d) => ['casella.bin', 'copia.bin'].map((f) => safeStorage.decryptString(process.getBuiltinModule('fs').readFileSync(d + '/' + f))).join(''), dir)
