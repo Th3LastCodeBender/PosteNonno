@@ -49,6 +49,7 @@ const api: PostaApi = {
   avatar: (address) => ipcRenderer.invoke('avatar', address),
   openLink: (href) => ipcRenderer.invoke('openLink', href),
   passwordPage: (kind) => ipcRenderer.invoke('passwordPage', kind),
+  fileBytes: (id, part) => ipcRenderer.invoke('fileBytes', id, part),
   openFile: (id, part, name) => ipcRenderer.invoke('openFile', id, part, name),
   saveFile: (id, part, name) => ipcRenderer.invoke('saveFile', id, part, name)
 }

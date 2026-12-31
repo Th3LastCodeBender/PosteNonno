@@ -12,6 +12,7 @@ import { FileRow, MailView, type FileAction } from './components/MailView'
 import { Modal } from './components/Modal'
 import { DEFAULT_TEXT, Settings, TEXT_SIZES, type Look } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
+import { canView, Viewer } from './components/Viewer'
 import { longDate, normalize, shortDate } from './format'
 import { decode, safeLink, wordsOf } from './links'
 import { mockMails, MY_ADDRESS } from './mockData'
@@ -49,6 +50,7 @@ type Dialog =
   | { kind: 'disconnect'; account: AccountInfo }
   | { kind: 'settings' }
   | { kind: 'help' }
+  | { kind: 'file'; mailId: string; part: string; name: string }
 
 interface Toast {
   text: string
@@ -684,6 +686,11 @@ export function App() {
       setToast({ text: 'Documento finto: collega la posta' })
       return
     }
+    if (action === 'open' && canView(file.name)) {
+      setToast(null)
+      setDialog({ kind: 'file', mailId: mail.id, part: file.part, name: file.name })
+      return
+    }
     setToast({ text: 'Scarico…' })
     try {
       if (action === 'open') {
@@ -999,6 +1006,7 @@ export function App() {
         setOnly(null)
         enter(list)
       }} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'file' && <Viewer mailId={dialog.mailId} part={dialog.part} name={dialog.name} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'help' && <Help onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && (
         <Settings

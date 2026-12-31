@@ -176,6 +176,9 @@ export interface PostaApi {
   openLink: (href: string) => Promise<Result<void>>
   /** Apre la pagina dove si crea la password per le app. */
   passwordPage: (kind: Kind) => Promise<Result<void>>
+  /** Il contenuto di un allegato, per mostrarlo dentro Posta. */
+  fileBytes: (id: string, part: string) => Promise<Result<Uint8Array<ArrayBuffer>>>
+  /** Con il programma del computer: solo per i documenti che Posta non sa mostrare. */
   openFile: (id: string, part: string, name: string) => Promise<Result<void>>
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
 }

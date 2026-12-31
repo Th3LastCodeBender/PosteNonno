@@ -413,6 +413,7 @@ export function setupIpc(screen: Screen): void {
   })
   handle('passwordPage', (kind) => shell.openExternal(PASSWORD_PAGES[kindOf(kind)]))
 
+  handle('fileBytes', (id, part) => fileContent({ name: '', mailId: String(id), part: parsePart(part) }))
   handle('openFile', async (id, part, fileName) => {
     const name = safeName(fileName)
     if (!CAN_OPEN.has(extname(name).toLowerCase()))

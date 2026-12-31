@@ -86,15 +86,17 @@ export function Guide({ steps, onEnd }: { steps: Step[]; onEnd: () => void }) {
     const down = (e: PointerEvent) => {
       if (!target || onTarget(e)) return
       // Il clic serve solo a togliere la freccia: non deve premere altro per sbaglio.
+      // Vale per questo clic, anche se il computer è lento; dal prossimo tasto o clic non più.
+      const done = new AbortController()
+      const once = { once: true, capture: true, signal: done.signal }
       const swallow = (click: Event) => {
         click.preventDefault()
         click.stopImmediatePropagation()
+        done.abort()
       }
-      window.addEventListener('click', swallow, true)
-      const release = () => window.removeEventListener('click', swallow, true)
-      window.addEventListener('pointerup', () => setTimeout(release, 50), { once: true })
-      // Il clic dopo è già un altro.
-      window.addEventListener('pointerdown', release, { once: true, capture: true })
+      window.addEventListener('click', swallow, once)
+      window.addEventListener('pointerdown', () => done.abort(), once)
+      window.addEventListener('keydown', () => done.abort(), once)
       end.current()
     }
     const click = (e: MouseEvent) => {

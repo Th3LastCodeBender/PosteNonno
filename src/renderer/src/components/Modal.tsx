@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { Icon } from './Icon'
 
 interface Props {
   title: string
@@ -7,10 +8,12 @@ interface Props {
   movable?: boolean
   /** Quasi a tutta finestra, per i fogli scansionati. */
   wide?: boolean
+  /** Sta lavorando: per ora non si chiude. */
+  busy?: boolean
   onClose: () => void
 }
 
-export function Modal({ title, children, movable = false, wide = false, onClose }: Props) {
+export function Modal({ title, children, movable = false, wide = false, busy = false, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const handle = useRef<HTMLHeadingElement>(null)
   /** Quanto è spostata dal centro. */
@@ -19,7 +22,11 @@ export function Modal({ title, children, movable = false, wide = false, onClose 
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    // La x viene prima di tutto, ma la tastiera deve partire dal contenuto.
+    if (document.activeElement?.matches('.cross'))
+      dialog.querySelector<HTMLElement>(':is(button, input, select, textarea):not(.cross, :disabled)')?.focus()
   }, [])
 
   /** Il titolo resta sempre raggiungibile, altrimenti non si potrebbe più riportarla indietro. */
@@ -80,6 +87,10 @@ export function Modal({ title, children, movable = false, wide = false, onClose 
     >
       <h2 ref={handle} {...drag}>
         {title}
+        {/* Premendo la x non si deve trascinare la finestra. */}
+        <button className="cross" title="Chiudi" aria-label="Chiudi la finestra" disabled={busy} onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>
+          <Icon name="close" />
+        </button>
       </h2>
       {children}
     </dialog>

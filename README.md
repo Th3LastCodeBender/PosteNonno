@@ -77,6 +77,12 @@ Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indiri
 Sopra la ricerca ci sono delle domande ("Come scrivo un'email?"): una freccia gigante indica il pulsante da premere, un
 passo alla volta. Un clic altrove o un tasto qualsiasi la toglie. I passi sono in `Guide.tsx`.
 
+## Allegati
+
+"Apri" mostra il documento dentro Posta, con "Più grande", "Più piccolo" e "Stampa": PDF (anche con password), foto
+(anche HEIC degli iPhone), Word .docx e testi .txt. Non passa da nessun altro programma e non lascia copie sul disco.
+Gli altri (Excel, PowerPoint, .doc, .rtf, OpenDocument, TIFF) si aprono ancora con il programma del computer.
+
 ## Aiuto a distanza
 
 "Fatti aiutare" compare se sul computer è installato AnyDesk, e mostra il numero da dire a chi aiuta. Se AnyDesk non è

@@ -152,11 +152,11 @@ function serve(sock) {
         if (up.includes('X-GM-LABELS')) out.push(`X-GM-LABELS (${[...m.labels].map((l) => JSON.stringify(enc(l))).join(' ')})`)
         if (up.includes('ENVELOPE')) out.push(`ENVELOPE ${m.env}`)
         if (up.includes('BODYSTRUCTURE')) out.push(`BODYSTRUCTURE ${m.body}`)
-        if (up.includes('RFC822.SIZE')) out.push('RFC822.SIZE 500')
+        if (up.includes('RFC822.SIZE')) out.push(`RFC822.SIZE ${500 + Object.values(m.parts).reduce((n, x) => n + x.length, 0)}`)
         for (const [, sec, from, len] of up.matchAll(/BODY\.PEEK\[([\d.]*(?:MIME|HEADER|TEXT)?)\](?:<(\d+)\.(\d+)>)?/g)) {
           const base = sec.replace(/\.?(MIME|HEADER)$/, '')
           let data = Buffer.from(/MIME|HEADER/.test(sec)
-            ? `Content-Type: ${/^\d$/.test(base) && base !== '1' ? 'application/pdf' : 'text/plain; charset=utf-8'}\r\nContent-Transfer-Encoding: ${base === '2' || base === '3' ? 'base64' : '8bit'}\r\n\r\n`
+            ? `Content-Type: ${/^\d$/.test(base) && base !== '1' ? 'application/pdf' : 'text/plain; charset=utf-8'}\r\nContent-Transfer-Encoding: ${base === '2' || base === '3' || (m.files && Number(base) > 1) ? 'base64' : '8bit'}\r\n\r\n`
             : m.parts[sec === 'TEXT' ? '1' : sec] ?? '')
           if (from !== undefined) data = data.subarray(Number(from), Number(from) + Number(len))
           out.push(`BODY[${sec}]${from !== undefined ? `<${from}>` : ''} {${data.length}}\r\n${data.toString('latin1')}`)

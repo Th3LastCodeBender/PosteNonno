@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { call } from '../api'
 import { pdfOf } from '../pdf'
 import type { Scanner } from '../types'
+import { Dots } from './Dots'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
@@ -9,15 +10,6 @@ interface Page {
   bytes: Uint8Array
   url: string
 }
-
-/** Tre pallini che si accendono uno dopo l'altro: sta lavorando. */
-const Dots = () => (
-  <span className="dots" aria-hidden="true">
-    <i />
-    <i />
-    <i />
-  </span>
-)
 
 /** Il cartello di pericolo: giallo con il bordo nero. */
 const Warning = () => (
@@ -143,7 +135,7 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
 
   const ready = printer === 'ready'
   return (
-    <Modal key="scan" wide title="Allega un documento da scansionare" onClose={close}>
+    <Modal key="scan" wide busy={busy} title="Allega un documento da scansionare" onClose={close}>
       {busy ? (
         <p className="printer working" role="status">
           <Dots /> Scansione in corso

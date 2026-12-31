@@ -243,13 +243,17 @@ label textarea { resize: vertical; line-height: 1.5; }
 blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .modal { width: min(32rem, 90vw); max-height: 90vh; padding: 1.5rem; border: 0; border-radius: 1rem; background: var(--card); color: var(--ink); }
-/* Il titolo resta in alto anche scorrendo: è da lì che si trascina. */
-.movable > h2 { position: sticky; top: -1.5rem; z-index: 1; margin: -1.5rem -1.5rem 0.75rem; padding: 1.2rem 1.5rem 0.8rem; background: var(--card); cursor: move; user-select: none; touch-action: none; }
+/* Il titolo e la x restano in alto anche scorrendo. */
+.modal > h2 { position: sticky; top: -1.5rem; z-index: 1; margin: -1.5rem -1.5rem 0.25rem; padding: 1.2rem 4.2rem 0.8rem 1.5rem; background: var(--card); overflow-wrap: anywhere; }
+.movable > h2 { cursor: move; user-select: none; touch-action: none; }
+.cross { display: grid; place-items: center; flex: none; width: 2.4rem; height: 2.4rem; position: absolute; top: 0.9rem; right: 1rem; padding: 0; border: 0; border-radius: 0.5rem; background: #c62828; color: #fff; }
+.cross:hover:enabled { background: #a31f1f; }
+.cross .icon { width: 1.4rem; height: 1.4rem; stroke-width: 2.6; }
 .modal::backdrop { background: rgb(25 35 30 / 45%); }
 .modal-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
 .modal.wide { width: min(62rem, 94vw); max-height: 94vh; }
 .printer { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1rem; padding: 0.9rem 1.1rem; border-radius: 0.7rem; background: var(--accent-soft); font-size: 1.35rem; font-weight: 700; }
-.wide > h2 { margin: 0.5rem 0 1.75rem; text-align: center; }
+.modal.wide > h2 { margin-bottom: 1rem; padding-inline: 4.2rem; text-align: center; }
 .printer.working { background: var(--link); color: var(--on-accent); }
 .dots { display: flex; gap: 0.4rem; }
 .dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: currentColor; animation: dot 1.2s infinite ease-in-out; }
@@ -263,8 +267,29 @@ blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--line); 
 .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; margin: 1rem 0; }
 .page { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .sheet { display: block; width: 100%; border: 1px solid var(--line); background: #fff; }
-.sheet-buttons { position: sticky; top: 0; margin-bottom: 1rem; }
+.sheet-buttons { position: sticky; top: 2.4rem; margin-bottom: 1rem; }
 .pages li { display: grid; gap: 0.4rem; }
+/* Un allegato aperto dentro Posta: i pulsanti restano fermi, scorre solo il documento. */
+.modal .viewer-buttons ~ .error { margin: 0.5rem 0; font-size: 1.15rem; }
+.modal.wide:has(.viewer) { display: flex; flex-direction: column; height: 96vh; max-height: 96vh; padding: 1rem 1.25rem; overflow: hidden; }
+.modal.wide:has(.viewer) > h2 { flex: none; margin: -1rem -1.25rem 0; }
+.viewer-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.9rem; }
+.viewer { flex: 1; min-height: 0; width: 100%; overflow: auto; border: 1px solid var(--border); background: #d9d9d6; }
+iframe.viewer { background: #fff; }
+.viewer .sheet { margin: 0 auto 0.75rem; border: 0; }
+.viewer canvas { display: block; width: 100%; height: 100%; }
+.viewer pre { min-height: 100%; margin: 0; padding: 1.5rem; background: #fff; color: #111; font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper { display: none; }
+@page { margin: 0; }
+@page text { margin: 15mm; }
+@media print {
+  html, body { height: auto; background: #fff; overflow: visible; }
+  body:has(> .paper) > :not(.paper) { display: none; }
+  .paper { display: block; }
+  .paper img { display: block; width: 100vw; height: 100vh; object-fit: contain; break-after: page; }
+  .paper img:last-child { break-after: auto; }
+  .paper pre { page: text; margin: 0; color: #000; font: 12pt/1.4 sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 .pages img { width: 100%; border: 1px solid var(--line); border-radius: 0.3rem; background: #fff; }
 .choices { display: grid; gap: 0.5rem; }
 .choices .btn { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; min-height: 3rem; }
