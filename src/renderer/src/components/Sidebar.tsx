@@ -14,9 +14,11 @@ interface Props {
   label: string | null
   onLabel: (id: string) => void
   onNewLabel: () => void
+  /** Assente se manca il programma per farsi aiutare. */
+  onHelp?: (() => void) | undefined
 }
 
-export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen }: Props) {
+export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, onHelp }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -58,6 +60,12 @@ export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewL
       </nav>}
       <div className="sidebar-end">
         {item('spam')}
+        {/* Attivo anche mentre scrive: è lì che serve più spesso. */}
+        {onHelp && (
+          <button className="ask-help" onClick={onHelp}>
+            <Icon name="help" /> Fatti aiutare
+          </button>
+        )}
       </div>
     </aside>
   )

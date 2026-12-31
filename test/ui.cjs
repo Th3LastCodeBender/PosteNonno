@@ -8,7 +8,9 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
   const out = path.join(__dirname, 'schermate')
   fs.mkdirSync(out, { recursive: true })
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-test-'))
-  const app = await _electron.launch({ executablePath: exe, args: [...(appDir ? [appDir] : []), `--user-data-dir=${profile}`] })
+  // Finto AnyDesk: quello vero, se c'è, non va toccato.
+  const desk = path.join(profile, 'anydesk.js'), calls = path.join(profile, 'anydesk.txt')
+  const app = await _electron.launch({ env: { ...process.env, POSTA_TEST_ANYDESK: desk }, executablePath: exe, args: [...(appDir ? [appDir] : []), `--user-data-dir=${profile}`] })
   const p = await app.firstWindow()
   p.setDefaultTimeout(5000)
   const errors = []
@@ -25,6 +27,14 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
   try {
     await p.getByRole('heading', { name: 'Ricevute' }).waitFor()
     assert.equal(await p.locator('.list .row').count(), 4); await shot('1-ricevute'); ok('lista')
+    if (appDir) {
+      assert.equal(await btn('Fatti aiutare').count(), 0); await btn('Impostazioni').click(); await btn('Scarica AnyDesk').waitFor(); await btn('Chiudi').click()
+      const fake = (status) => fs.writeFileSync(desk, `const c = process.argv[2] || 'aperto'; require('fs').appendFileSync(${JSON.stringify(calls)}, c + '\\n'); if (c === '--get-id') console.log('123456789'); if (c === '--get-status') console.log('${status}')`)
+      fake('offline'); await p.evaluate(() => dispatchEvent(new Event('focus'))); await btn('Fatti aiutare').click(); await p.getByText('123 456 789').waitFor(); await p.getByText('AnyDesk non è collegato').waitFor(); await p.waitForTimeout(3600)
+      assert.equal(fs.readFileSync(calls, 'utf8').split('\n').filter((c) => c === 'aperto').length, 1)
+      fake('online'); await p.getByText('AnyDesk non è collegato').waitFor({ state: 'detached' }); await shot('33-aiuto'); await btn('Chiudi').click()
+      fs.rmSync(calls); await btn('Fatti aiutare').click(); await p.getByText('123 456 789').waitFor(); await btn('Chiudi').click(); assert(!fs.readFileSync(calls, 'utf8').includes('aperto')); await btn('Impostazioni').click(); assert.equal(await btn('Scarica AnyDesk').count(), 0); await btn('Chiudi').click(); ok('fatti aiutare: numero, stato, e AnyDesk aperto solo se serve')
+    }
     // Tutorial: la freccia punta al pulsante giusto, un clic altrove la toglie senza premere altro.
     const arrow = p.locator('.guide-text'), points = async (sel) => { await arrow.waitFor(); return p.evaluate((s) => { const a = document.querySelector('.guide-spot').getBoundingClientRect(), b = document.querySelector(s).getBoundingClientRect(), t = document.querySelector('.guide-text').getBoundingClientRect(), f = document.querySelector('.guide-arrow').getBoundingClientRect(); return Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 2 && Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 2 && Math.abs(f.left + f.width / 2 - b.left - b.width / 2) < 2 && f.height > 50 && t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight }, sel) }
     await btn('Come scrivo un’email?').click(); assert(await points('.write')); await shot('29-tutorial'); await p.locator('.list .row').first().click({ force: true }); await arrow.waitFor({ state: 'detached' }); assert.equal(await p.locator('.reader').count(), 0)

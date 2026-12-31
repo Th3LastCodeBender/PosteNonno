@@ -103,6 +103,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 label.check { display: flex; align-items: flex-start; gap: 0.7rem; }
 label.check input { flex: none; width: 1.35rem; height: 1.35rem; min-height: 0; margin: 0.1rem 0 0; accent-color: var(--accent); }
 .sidebar-end { margin-top: auto; }
+.ask-help { display: flex; align-items: center; justify-content: center; gap: 0.6rem; width: 100%; min-height: 3.2rem; margin-top: 0.5rem; border: 0; border-radius: 0.8rem; background: var(--link); color: var(--on-accent); font-weight: 650; }
+.helper-id { margin: 1.25rem 0; font-size: 1.15rem; }
+.helper-id strong { display: block; font-size: 2.2rem; letter-spacing: 0.05em; }
+.helper-warning { margin: 0; padding: 0.8rem 1rem; border: 3px solid #ff8a00; border-radius: 0.7rem; font-size: 1.15rem; font-weight: 700; }
 
 main { background: var(--card); border-left: 1px solid var(--line); padding: 1rem max(2rem, calc((100% - 72rem) / 2)) 6rem; overflow-y: auto; }
 main > * { max-width: 72rem; }

@@ -14,6 +14,7 @@ import { explain, type Mailbox } from './mailbox'
 import { watch } from './notify'
 import { drain, forgetPending, perform, watchPending } from './pending'
 import { safeLink } from '../renderer/src/links'
+import { ANYDESK_PAGE, canHelp, remote } from './remote'
 import { scan, scanners, stopScan } from './scanner'
 import { MAX_FILES, recipients, send, TOO_BIG, type Letter } from './send'
 import { loadOptions, saveOptions } from './settings'
@@ -287,6 +288,9 @@ export function setupIpc(screen: Screen): void {
     return saved
   })
   handle('readyVersion', () => (byHand ? readyVersion() : ''))
+  handle('canHelp', canHelp)
+  handle('remote', (start) => remote(start === true))
+  handle('openAnyDeskPage', () => shell.openExternal(ANYDESK_PAGE))
   handle('version', () => app.getVersion())
   handle('openUpdatePage', openUpdatePage)
 

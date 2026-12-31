@@ -77,6 +77,14 @@ Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indiri
 Sopra la ricerca ci sono delle domande ("Come scrivo un'email?"): una freccia gigante indica il pulsante da premere, un
 passo alla volta. Un clic altrove o un tasto qualsiasi la toglie. I passi sono in `Guide.tsx`.
 
+## Aiuto a distanza
+
+"Fatti aiutare" compare se sul computer è installato AnyDesk, e mostra il numero da dire a chi aiuta. Se AnyDesk non è
+collegato, Posta lo apre. Posta legge solo numero e stato: non salva password e non dà permessi.
+
+Da fare una volta, sul computer da aiutare: installare AnyDesk (non solo aprirlo), non impostare una password per
+l'accesso non sorvegliato, e nelle impostazioni di sicurezza permettere solo il numero di chi aiuta.
+
 ## Aspetto
 
 I caratteri si adattano all'altezza dello schermo: su un 1080p sono più piccoli che su un 1440p, in proporzione.

@@ -95,6 +95,13 @@ export interface Contact {
   score: number
 }
 
+/** Il programma per farsi aiutare a distanza. */
+export interface Remote {
+  /** Il numero da dire a chi aiuta; vuoto se non si riesce a leggere. */
+  id: string
+  online: boolean
+}
+
 export interface Scanner {
   id: string
   name: string
@@ -119,6 +126,10 @@ export interface PostaApi {
   setDark: (dark: boolean) => Promise<Result<void>>
   /** Solo su Mac: versione nuova da scaricare a mano, o vuoto. */
   readyVersion: () => Promise<Result<string>>
+  /** C'è AnyDesk? */
+  canHelp: () => Promise<Result<boolean>>
+  remote: (start: boolean) => Promise<Result<Remote>>
+  openAnyDeskPage: () => Promise<Result<void>>
   /** La versione installata. */
   version: () => Promise<Result<string>>
   openUpdatePage: () => Promise<Result<void>>

@@ -37,6 +37,8 @@ interface Props {
   writing: boolean
   onAdd: () => void
   onRemove: (account: AccountInfo) => void
+  /** AnyDesk è installato. */
+  helper: boolean
   look: Look
   onLook: (change: Partial<Look>) => void
   name: string
@@ -209,6 +211,14 @@ export function Settings(p: Props) {
             onChange={(e) => setValue(e.target.value)}
             onBlur={() => void saveName().catch(failed)}
           />
+        </>
+      )}
+      {!p.helper && (
+        <>
+          <h3>Aiuto a distanza</h3>
+          <button className="btn" onClick={() => void window.posta.openAnyDeskPage()}>
+            Scarica AnyDesk
+          </button>
         </>
       )}
       {error && (

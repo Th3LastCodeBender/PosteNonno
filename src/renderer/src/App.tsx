@@ -5,6 +5,7 @@ import { Compose } from './components/Compose'
 import { Images } from './components/Avatar'
 import { Connect } from './components/Connect'
 import { Guide, LESSONS, type Lesson } from './components/Guide'
+import { Help } from './components/Help'
 import { Icon } from './components/Icon'
 import { MailList, type Action } from './components/MailList'
 import { FileRow, MailView, type FileAction } from './components/MailView'
@@ -47,6 +48,7 @@ type Dialog =
   | { kind: 'connect' }
   | { kind: 'disconnect'; account: AccountInfo }
   | { kind: 'settings' }
+  | { kind: 'help' }
 
 interface Toast {
   text: string
@@ -124,6 +126,14 @@ export function App() {
   const [only, setOnly] = useStored<string | null>('solo', null, (v) => v === null || typeof v === 'string')
   const names = [...new Set(accounts.flatMap((a) => labels[a.email] ?? []))].sort((a, b) => a.localeCompare(b, 'it'))
   const categories = real ? fromNames(names) : demoCategories
+  const [helper, setHelper] = useState(false)
+  useEffect(() => {
+    const look = () => void call(window.posta.canHelp()).then(setHelper).catch(() => undefined)
+    look()
+    // Può essere stato installato nel frattempo.
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [])
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [images, setImages] = useStored('immagini', true, isBool)
   const [contacts, setContacts] = useState<Contact[]>([])
@@ -897,6 +907,7 @@ export function App() {
         }}
         onNewLabel={() => setDialog({ kind: 'name', category: null })}
         onOpen={goTo}
+        onHelp={helper ? () => setDialog({ kind: 'help' }) : undefined}
       />
       <main>
         {!draft && !open && (
@@ -983,8 +994,10 @@ export function App() {
         setOnly(null)
         enter(list)
       }} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'help' && <Help onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && (
         <Settings
+          helper={helper}
           accounts={accounts}
           boxName={boxName}
           only={only}
