@@ -10,31 +10,55 @@ interface Page {
   url: string
 }
 
+/** Finché la stampante non c'è si cerca di continuo; poi si controlla che ci sia ancora. */
+const SEARCH = 2000
+const CHECK = 10_000
+
 export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClose: () => void }) {
-  const [scanners, setScanners] = useState<Scanner[] | null>(null)
+  const [scanners, setScanners] = useState<Scanner[]>([])
+  const [printer, setPrinter] = useState<'searching' | 'ready' | 'missing'>('searching')
+  const [round, setRound] = useState(0)
   const [chosen, setChosen] = useState('')
   const [pages, setPages] = useState<Page[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [leaving, setLeaving] = useState(false)
+  const [big, setBig] = useState<Page | null>(null)
+  const working = useRef(false)
   const urls = useRef<string[]>([])
 
-  const look = () => {
-    setScanners(null)
-    setError('')
-    call(window.posta.scanners())
-      .then((list) => {
-        setScanners(list)
-        setChosen(list[0]?.id ?? '')
-      })
-      .catch((e: Error) => {
-        setScanners([])
-        setError(e.message)
-      })
-  }
+  useEffect(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Una risposta mancata può capitare; dopo un errore di scansione invece ne basta una.
+    let misses = round > 0 ? 1 : 0
+    let found = round > 0
+    const look = async () => {
+      // Mentre scansiona, la stampante può non rispondere.
+      if (!working.current) {
+        const list = await call(window.posta.scanners()).catch(() => [])
+        if (stopped) return
+        if (list.length > 0) {
+          misses = 0
+          found = true
+          setScanners(list)
+          setChosen((id) => (list.some((s) => s.id === id) ? id : list[0]!.id))
+          setPrinter('ready')
+        } else if (!working.current && (++misses > 1 || !found)) {
+          found = false
+          setPrinter('missing')
+        }
+      }
+      timer = setTimeout(() => void look(), found && misses === 0 ? CHECK : SEARCH)
+    }
+    void look()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [round])
 
   useEffect(() => {
-    look()
     const made = urls.current
     return () => {
       void window.posta.stopScan()
@@ -44,6 +68,7 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
 
   const scan = async () => {
     setBusy(true)
+    working.current = true
     setError('')
     try {
       const bytes = new Uint8Array(await call(window.posta.scan(chosen)))
@@ -52,7 +77,9 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
       setPages((all) => [...all, { bytes, url }])
     } catch (e) {
       setError((e as Error).message)
+      setRound((n) => n + 1)
     }
+    working.current = false
     setBusy(false)
   }
 
@@ -86,10 +113,45 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
       </Modal>
     )
 
-  const ready = scanners !== null && scanners.length > 0
+  if (big)
+    return (
+      <Modal key="big" wide title={`Pagina ${pages.indexOf(big) + 1}`} onClose={() => setBig(null)}>
+        <div className="sheet-buttons">
+          <button className="btn primary" onClick={() => setBig(null)}>
+            <Icon name="back" /> Indietro
+          </button>
+        </div>
+        <img className="sheet" src={big.url} alt="Foglio in grande" />
+      </Modal>
+    )
+
+  const ready = printer === 'ready'
   return (
-    <Modal key="scan" title="Scansiona documento" onClose={close}>
-      {scanners === null && <p role="status">Cerco lo scanner…</p>}
+    <Modal key="scan" wide title="Scansiona documento" onClose={close}>
+      {busy ? (
+        <p className="printer" role="status">
+          <Icon name="scan" /> Scansione in corso…
+        </p>
+      ) : ready ? (
+        <p className="printer ready" role="status">
+          <Icon name="check" /> Stampante collegata
+        </p>
+      ) : printer === 'searching' ? (
+        <p className="printer" role="status">
+          <Icon name="search" /> Cerco la stampante…
+        </p>
+      ) : (
+        <p className="printer missing" role="alert">
+          <Icon name="spam" /> Stampante non trovata
+        </p>
+      )}
+      {printer === 'missing' && !busy && (
+        <ol className="steps">
+          <li>Accendi la stampante.</li>
+          <li>Controlla che sia collegata a internet.</li>
+          <li>Aspetta 3 minuti: la cerco da solo.</li>
+        </ol>
+      )}
       {ready && !busy && (
         <p>
           {pages.length === 0
@@ -97,10 +159,10 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
             : 'Se ci sono altre pagine, metti la prossima sul vetro.'}
         </p>
       )}
-      {busy && <p role="status">Scansione in corso… Non aprire il coperchio.</p>}
+      {busy && <p>Non aprire il coperchio.</p>}
       {ready && scanners.length > 1 && (
         <label>
-          Scanner
+          Stampante
           <select value={chosen} disabled={busy} onChange={(e) => setChosen(e.target.value)}>
             {scanners.map((s) => (
               <option key={s.id} value={s.id}>
@@ -114,7 +176,9 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
         <ul className="pages" aria-label="Pagine scansionate">
           {pages.map((page, i) => (
             <li key={page.url}>
-              <img src={page.url} alt={`Pagina ${i + 1}`} />
+              <button className="page" title="Apri in grande" aria-label={`Apri pagina ${i + 1} in grande`} onClick={() => setBig(page)}>
+                <img src={page.url} alt={`Pagina ${i + 1}`} />
+              </button>
               <button
                 className="btn"
                 disabled={busy}
@@ -138,14 +202,9 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
             <Icon name="clip" /> Allega alla mail
           </button>
         )}
-        {ready && !busy && (
-          <button className={pages.length > 0 ? 'btn' : 'btn primary'} onClick={() => void scan()}>
+        {!busy && (
+          <button className={pages.length > 0 ? 'btn' : 'btn primary'} disabled={!ready} onClick={() => void scan()}>
             <Icon name="scan" /> {pages.length > 0 ? 'Aggiungi una pagina' : 'Scansiona'}
-          </button>
-        )}
-        {scanners?.length === 0 && (
-          <button className="btn primary" onClick={look}>
-            Cerca di nuovo
           </button>
         )}
         {busy ? (

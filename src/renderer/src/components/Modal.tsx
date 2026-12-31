@@ -5,10 +5,12 @@ interface Props {
   children: ReactNode
   /** Si sposta trascinando il titolo, come una finestra. */
   movable?: boolean
+  /** Quasi a tutta finestra, per i fogli scansionati. */
+  wide?: boolean
   onClose: () => void
 }
 
-export function Modal({ title, children, movable = false, onClose }: Props) {
+export function Modal({ title, children, movable = false, wide = false, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const handle = useRef<HTMLHeadingElement>(null)
   /** Quanto è spostata dal centro. */
@@ -69,7 +71,7 @@ export function Modal({ title, children, movable = false, onClose }: Props) {
   return (
     <dialog
       ref={ref}
-      className={movable ? 'modal movable' : 'modal'}
+      className={`modal${movable ? ' movable' : ''}${wide ? ' wide' : ''}`}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()

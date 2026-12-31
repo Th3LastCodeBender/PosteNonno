@@ -21,7 +21,7 @@ const DPI = 300
 // A4 in trecentesimi di pollice, l'unità di eSCL.
 const A4 = { width: 2480, height: 3508 }
 
-const OFF = 'Non trovo lo scanner. Controlla che sia acceso e collegato alla stessa rete Wi-Fi.'
+const OFF = 'Stampante non trovata.'
 const file = () => join(app.getPath('userData'), 'scanner.json')
 let devices: Device[] = []
 let current: AbortController | null = null
@@ -48,7 +48,7 @@ function http(device: Device, method: string, path: string, body = '', signal?: 
         resolve({ status: res.statusCode ?? 0, location: res.headers.location ?? '', body: Buffer.concat(chunks) })
       )
     })
-    req.setTimeout(timeout, () => req.destroy(new Error('Lo scanner non risponde.')))
+    req.setTimeout(timeout, () => req.destroy(new Error('La stampante non risponde.')))
     req.on('error', reject)
     req.end(body)
   })
@@ -149,9 +149,11 @@ function discover(): Promise<Device[]> {
   )
 }
 
+/** Solo per la prova automatica, mai nell'app installata. */
+const testPort = () => (app.isPackaged ? 0 : Number(process.env['POSTA_TEST_SCANNER'] ?? 0))
+
 function remembered(): Device | null {
-  // Solo per la prova automatica, mai nell'app installata.
-  const port = app.isPackaged ? 0 : Number(process.env['POSTA_TEST_SCANNER'] ?? 0)
+  const port = testPort()
   if (port) return { host: '127.0.0.1', port, root: '/eSCL', name: '' }
   try {
     return existsSync(file()) ? (JSON.parse(readFileSync(file(), 'utf8')) as Device) : null
@@ -164,8 +166,12 @@ function remembered(): Device | null {
 export async function scanners(): Promise<Scanner[]> {
   const last = remembered()
   const known = last && (await alive(last))
-  devices = known ? [known] : (await Promise.all((await discover()).map(alive))).filter((d) => d !== null)
-  if (devices.length === 0) throw new Error(OFF)
+  // Nella prova non si cerca in rete: potrebbe rispondere una stampante vera.
+  const near = known || testPort() ? [] : await discover()
+  const list = known ? [known] : (await Promise.all(near.map(alive))).filter((d) => d !== null)
+  // Quelle di prima restano valide: durante una scansione la stampante può non rispondere.
+  if (list.length === 0) throw new Error(OFF)
+  devices = list
   return devices.map((d) => ({ id: `${d.host}:${d.port}`, name: d.name }))
 }
 
@@ -189,21 +195,21 @@ async function free(device: Device, signal: AbortSignal): Promise<void> {
     await wait(1000)
     signal.throwIfAborted()
   }
-  throw new Error('Lo scanner è occupato. Aspetta che finisca e riprova.')
+  throw new Error('La stampante è occupata. Aspetta che finisca e riprova.')
 }
 
 /** Una pagina dal vetro, in JPEG. */
 export async function scan(id: string): Promise<Uint8Array> {
   const device = devices.find((d) => `${d.host}:${d.port}` === id)
   if (!device) throw new Error(OFF)
-  if (current) throw new Error('Lo scanner sta già lavorando.')
+  if (current) throw new Error('La stampante sta già lavorando.')
   const stop = new AbortController()
   current = stop
   let job = ''
   try {
     await free(device, stop.signal)
     const created = await http(device, 'POST', `${device.root}/ScanJobs`, settings, stop.signal, 30_000)
-    if (created.status !== 201 || !created.location) throw new Error('Lo scanner non è partito. Spegnilo, riaccendilo e riprova.')
+    if (created.status !== 201 || !created.location) throw new Error('La stampante non è partita. Spegnila, riaccendila e riprova.')
     // Conta solo il percorso: l'indirizzo resta quello dello scanner scelto.
     job = new URL(created.location, `http://${device.host}`).pathname.replace(/\/$/, '')
     for (let i = 0; i < 60; i++) {
@@ -222,11 +228,11 @@ export async function scan(id: string): Promise<Uint8Array> {
       await wait(1000)
       stop.signal.throwIfAborted()
     }
-    throw new Error('Lo scanner ci sta mettendo troppo. Riprova.')
+    throw new Error('La stampante ci mette troppo. Riprova.')
   } catch (error) {
     if (job) await http(device, 'DELETE', job).catch(() => undefined)
     if (stop.signal.aborted) throw new Error('Scansione fermata.')
-    if ((error as { code?: string }).code) throw new Error('Ho perso il collegamento con lo scanner. Controlla che sia acceso.')
+    if ((error as { code?: string }).code) throw new Error('La stampante non risponde più.')
     throw error
   } finally {
     current = null

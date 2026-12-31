@@ -31,9 +31,11 @@ const server = http.createServer((req, res) => {
 
 ;(async () => {
   const [bin, appDir] = process.argv.slice(2)
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const listen = (port) => new Promise((r) => server.listen(port, '127.0.0.1', r))
+  const off = async () => { server.closeAllConnections(); await new Promise((r) => server.close(r)) }
+  await listen(0); const port = server.address().port; await off()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-test-'))
-  const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_SCANNER: String(server.address().port) } })
+  const app = await _electron.launch({ executablePath: bin, args: [appDir, `--user-data-dir=${dir}`], env: { ...process.env, POSTA_TEST_SCANNER: String(port) } })
   const p = await app.firstWindow()
   p.setDefaultTimeout(8000)
   const errors = []
@@ -50,18 +52,26 @@ const server = http.createServer((req, res) => {
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877); g.fillStyle = '#000'; g.font = '40px sans-serif'; g.fillText('Foglio di prova', 60, 100)
       return c.toDataURL('image/jpeg').split(',')[1]
     }), 'base64')
-    await btn('Scansiona documento').click(); await btn('Scansiona').click()
+    await btn('Scansiona documento').click(); await p.getByText('Stampante non trovata').waitFor(); assert(await btn('Scansiona').isDisabled())
+    await p.getByText('Aspetta 3 minuti').waitFor(); await p.screenshot({ path: path.join(shots, 'scanner-0-non-trovata.png') }); ok('stampante spenta: lo dice e non lascia scansionare')
+    await listen(port); await p.getByText('Stampante collegata').waitFor(); assert.equal(await p.getByText('Stampante non trovata').count(), 0); ok('stampante accesa: la trova da sola')
+    await btn('Scansiona').click()
     await p.getByAltText('Pagina 1').waitFor(); ok('scanner trovato, prima pagina')
     assert.match(orders[0], /<scan:XResolution>300</); assert.match(orders[0], /<pwg:InputSource>Platen</)
     await btn('Aggiungi una pagina').click(); await p.getByAltText('Pagina 2').waitFor()
     assert.equal(await p.evaluate(() => document.querySelector('.pages img').naturalWidth), 620)
     await p.screenshot({ path: path.join(shots, 'scanner-1-pagine.png') }); ok('seconda pagina con anteprima')
+    const width = (s) => p.locator(s).first().evaluate((e) => e.getBoundingClientRect().width), small = await width('.pages img')
+    await btn('Apri pagina 2 in grande').click(); await p.getByAltText('Foglio in grande').waitFor(); assert(small > 200 && await width('.sheet') > small * 1.5)
+    await p.screenshot({ path: path.join(shots, 'scanner-2-grande.png') }); await p.locator('dialog').getByRole('button', { name: 'Indietro' }).click(); assert.equal(await p.locator('.pages li').count(), 2); ok('il foglio si apre in grande')
     await btn('Aggiungi una pagina').click(); await p.getByAltText('Pagina 3').waitFor(); await btn('Togli pagina 3').click()
-    state = 'Processing'; await btn('Aggiungi una pagina').click(); await p.getByText('Lo scanner è occupato').waitFor({ timeout: 30000 }); ok('scanner occupato')
+    state = 'Processing'; await btn('Aggiungi una pagina').click(); await p.getByText('La stampante è occupata').waitFor({ timeout: 30000 }); ok('scanner occupato')
     await btn('Aggiungi una pagina').click(); await p.waitForTimeout(1500); state = 'Idle'; await p.getByAltText('Pagina 3').waitFor(); await btn('Togli pagina 3').click(); ok('aspetta che si liberi')
     slow = true; await btn('Aggiungi una pagina').click(); await btn('Ferma').click(); await p.getByText('Scansione fermata').waitFor(); slow = false
     assert.equal(deleted.length, 1); assert.equal(await p.locator('.pages li').count(), 2); ok('fermata senza perdere le pagine')
     await btn('Annulla').click(); await btn('No, tienila').click(); assert.equal(await p.locator('.pages li').count(), 2); ok('chiede prima di buttare')
+    await off(); await p.getByText('Stampante non trovata').waitFor({ timeout: 25000 }); assert(await btn('Aggiungi una pagina').isDisabled()); assert.equal(await p.locator('.pages li').count(), 2)
+    await listen(port); await p.getByText('Stampante collegata').waitFor(); ok('stampante spenta a metà: se ne accorge, tiene le pagine e la ritrova')
     // Il PDF che finisce nella mail, letto dal file scelto dall'app.
     await p.evaluate(() => { const F = window.File; window.File = class extends F { constructor(...a) { super(...a); window.creato = this } } })
     await btn('Allega alla mail').click(); await p.getByText(/^Scansione .*\.pdf$/).waitFor()
@@ -72,7 +82,7 @@ const server = http.createServer((req, res) => {
     assert(raw.startsWith('%PDF-1.4') && raw.slice(start).startsWith('xref')); assert.match(raw, /\/Count 2\//)
     raw.slice(start).split('\n').slice(3).filter((l) => l.endsWith(' n ')).forEach((l, i) => assert(raw.slice(Number(l.slice(0, 10))).startsWith(`${i + 1} 0 obj`)))
     assert.equal(raw.split(jpeg.toString('latin1')).length, 3); ok('PDF di due pagine allegato')
-    server.closeAllConnections(); await new Promise((r) => server.close(r))
+    await off()
     await btn('Scansiona documento').click(); await p.waitForTimeout(500); await btn('Annulla').click(); ok('chiusura durante la ricerca')
     assert.deepEqual(errors, []); console.log('TUTTO OK')
   } catch (e) {
