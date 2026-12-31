@@ -11,13 +11,13 @@ interface Props {
   onBack: () => void
   onReply: () => void
   onForward: () => void
-  onArchive: () => void
+  /** Assente per le mail già archiviate (le inviate di Gmail lo sono sempre). */
+  onArchive?: (() => void) | undefined
+  onLabel: () => void
   onTrash: () => void
   onUnread: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
-  /** No per le mail già archiviate (le inviate di Gmail lo sono sempre): si sceglie solo l'etichetta. */
-  canArchive: boolean
 }
 
 export type FileAction = 'open' | 'save'
@@ -43,9 +43,14 @@ export function MailView(p: Props) {
             <Icon name="inbox" /> Rimetti a posto
           </button>
         )}
-        {!removed && (
+        {p.onArchive && (
           <button className="btn" onClick={p.onArchive}>
-            <Icon name={p.canArchive ? 'archive' : 'folder'} /> {p.canArchive ? 'Archivia' : 'Etichetta'}
+            <Icon name="archive" /> Archivia
+          </button>
+        )}
+        {!removed && (
+          <button className="btn" onClick={p.onLabel}>
+            <Icon name="folder" /> Aggiungi a etichetta
           </button>
         )}
         {mail.folder !== 'trash' && (

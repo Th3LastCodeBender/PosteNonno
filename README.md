@@ -63,8 +63,8 @@ selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute
 Gmail: Principale e Reclame (le Promozioni). Social e Aggiornamenti stanno in Principale; da Impostazioni si
 può dar loro un filtro a parte.
 
-Le etichette di Gmail sono nel menu a sinistra; "Archivia" chiede se mettere la mail in archivio o in
-un'etichetta. Scrivendo il destinatario, l'app propone gli indirizzi delle ultime mille mail.
+Le etichette di Gmail sono nel menu a sinistra. "Archivia" archivia subito, senza domande, e si può annullare;
+"Aggiungi a etichetta" fa scegliere l'etichetta e toglie la mail da Ricevute. Scrivendo il destinatario, l'app propone gli indirizzi delle ultime mille mail.
 
 Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indirizzo) e da DuckDuckGo
 (che riceve il dominio). Si spengono da Impostazioni.

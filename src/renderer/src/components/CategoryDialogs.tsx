@@ -8,8 +8,6 @@ interface PickProps {
   categories: Category[]
   /** null: più mail insieme. */
   current: string[] | null
-  /** Assente se le mail sono già archiviate. */
-  onArchive?: (() => void) | undefined
   /** Presente se si possono togliere le etichette. */
   onClear?: (() => void) | undefined
   onPick: (id: string) => void
@@ -17,16 +15,10 @@ interface PickProps {
   onClose: () => void
 }
 
-export function PickCategory({ categories, current, onArchive, onClear, onPick, onNew, onClose }: PickProps) {
+export function PickCategory({ categories, current, onClear, onPick, onNew, onClose }: PickProps) {
   return (
-    <Modal title={onArchive ? 'Archivia' : 'Etichetta'} onClose={onClose}>
+    <Modal title="Aggiungi a etichetta" onClose={onClose}>
       <div className="choices">
-        {onArchive && (
-          <button className="btn" onClick={onArchive}>
-            <Icon name="archive" /> Aggiungi ad archivio
-          </button>
-        )}
-        <h3>{onArchive ? 'Oppure aggiungi a etichetta' : 'Aggiungi a etichetta'}</h3>
         {categories.map((c) => (
           <button key={c.id} className="btn" aria-pressed={current?.includes(c.id) ?? false} onClick={() => onPick(c.id)}>
             <i className="dot" style={{ background: c.color }} /> {c.name}

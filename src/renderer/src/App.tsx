@@ -176,7 +176,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), 10_000)
+    const timer = setTimeout(() => setToast(null), toast.undo ? 20_000 : 10_000)
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -495,8 +495,8 @@ export function App() {
       // Dall'archivio si cambia etichetta; altrove si aggiunge a quelle che ha già.
       categoryIds: !category ? [] : mail.folder === 'archive' || (real && !onGmail(mail)) ? [category.id] : [...new Set([...mail.categoryIds, category.id])]
     })
-    const where = category ? ` in ${category.name}` : ''
-    move(list.map((mail) => ({ mail, to: place(mail) })), say(list, 'Archiviata', 'archiviate') + where)
+    const text = category ? `${say(list, 'Aggiunta', 'aggiunte')} a ${category.name}` : say(list, 'Etichetta tolta', 'senza etichetta')
+    move(list.map((mail) => ({ mail, to: place(mail) })), text)
   }
 
   const homeOf = (mail: Mail): Place => {
@@ -524,13 +524,10 @@ export function App() {
         label: !unread ? 'Segna da leggere' : list.length === 1 ? 'Segna come letta' : 'Segna come lette',
         run: () => mark(list, unread)
       })
-    const free = list.every(canArchive)
-    if (free || (bulk && every('inbox', 'sent', 'archive')))
-      actions.push({
-        icon: free ? 'archive' : 'folder',
-        label: free ? 'Archivia' : 'Etichetta',
-        run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) })
-      })
+    if (list.every(canArchive)) actions.push({ icon: 'archive', label: 'Archivia', run: () => archive(list) })
+    // Sulla singola riga no: lì i pulsanti sono pochi, l'etichetta si mette aprendo la mail.
+    if (bulk && every('inbox', 'sent', 'archive'))
+      actions.push({ icon: 'folder', label: 'Aggiungi a etichetta', run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) }) })
     if (every('archive', 'trash', 'spam')) actions.push({ icon: 'inbox', label: 'Rimetti a posto', run: () => restore(list) })
     if (every('inbox', 'sent', 'archive', 'spam')) actions.push({ icon: 'trash', label: 'Elimina', danger: true, run: () => trash(list) })
     return actions
@@ -572,7 +569,7 @@ export function App() {
         }
         await everywhere((email) => window.posta.createCategory(email, name))
         if (mailIds) archiveIn(mailIds, fromNames([name])[0]!)
-        else setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Archivia.` })
+        else setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Aggiungi a etichetta.` })
       } catch (e) {
         setFailure((e as Error).message)
       }
@@ -589,7 +586,7 @@ export function App() {
     if (mailIds) archiveIn(mailIds, created)
     else {
       setDialog(null)
-      setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Archivia.` })
+      setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Aggiungi a etichetta.` })
     }
   }
 
@@ -735,7 +732,8 @@ export function App() {
             attachments: open.attachments.map((a) => ({ ...a, mailId: open.id }))
           })
         }
-        onArchive={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
+        onArchive={canArchive(open) ? () => archive([open]) : undefined}
+        onLabel={() => setDialog({ kind: 'pick', mailIds: [open.id] })}
         onUnread={() => {
           setOpenId(null)
           mark([open], false)
@@ -743,7 +741,6 @@ export function App() {
         onTrash={() => trash([open])}
         onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}
-        canArchive={canArchive(open)}
       />
     )
   } else {
@@ -985,11 +982,6 @@ export function App() {
         <PickCategory
           categories={categories}
           current={dialog.mailIds.length === 1 ? (mailOf(dialog.mailIds[0]!)?.categoryIds ?? []) : null}
-          onArchive={dialog.mailIds.map(mailOf).every((m) => m && canArchive(m)) ? () => {
-            const list = dialog.mailIds.map(mailOf).filter((m) => m !== undefined)
-            setDialog(null)
-            archive(list)
-          } : undefined}
           onClear={dialog.mailIds.every((id) => mailOf(id)?.folder === 'archive') ? () => archiveIn(dialog.mailIds, null) : undefined}
           onPick={(id) => archiveIn(dialog.mailIds, categories.find((c) => c.id === id) ?? null)}
           onNew={() => setDialog({ kind: 'name', category: null, mailIds: dialog.mailIds })}

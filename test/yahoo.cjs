@@ -173,10 +173,10 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     sent.push = (m) => { const id = m.raw.match(/^Message-ID: <(.*)>/mi)[1]; const copia = mail('AMyvSola', 'Sent', 'Sola', 'Nonno', 'nonno', 30, 'x'); copia.env = copia.env.replace('nonno@prova>', id + '>'); MAILS.push(copia); return push(m) }
     await only('Yahoo'); await btn('Scrivi').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
     assert.match(sent[1].raw, /nonno@yahoo/); assert.equal(MAILS.filter((m) => m.box === 'Sent').length, 3); await only('Tutte le caselle'); await rows(4); ok('nessuna copia doppia in Inviate')
-    await btn('Archivia: Assemblea').click(); await dlg('Aggiungi ad archivio').click(); await until(() => casa.box === 'Archive'); await rows(3)
+    await btn('Archivia: Assemblea').click(); await until(() => casa.box === 'Archive'); await rows(3)
     await btn('Annulla').click(); await until(() => casa.box === 'Inbox'); await rows(4); ok('archivia e annulla su Yahoo')
     await btn('Bollette').click(); await p.getByText('Acqua dicembre').waitFor(); await rows(1); await btn('Vacanze').click(); await p.getByText('Qui non c’è ancora niente').waitFor(); ok('cartelle di Yahoo ed etichette di Gmail nello stesso menu')
-    await nav('Ricevute'); await rows(4); await p.getByLabel('Seleziona tutte').check(); await btn('Archivia').click(); await dlg('Vacanze').click()
+    await nav('Ricevute'); await rows(4); await p.getByLabel('Seleziona tutte').check(); await btn('Aggiungi a etichetta').click(); await dlg('Vacanze').click()
     await until(() => mare.box === 'Vacanze' && casa.box === 'Vacanze' && [2, 3].every((i) => gmail.MAILS[i].labels.has('Vacanze') && !gmail.MAILS[i].labels.has('\\Inbox'))); ok('stessa etichetta a mail di caselle diverse, creata dove mancava')
     await btn('Vacanze').click(); await rows(4); await shot('3-etichetta'); await p.getByLabel('Seleziona tutte').check(); await btn('Elimina').click()
     await until(() => mare.box === 'Trash' && casa.box === 'Trash' && gmail.MAILS[2].place === 'trash' && gmail.MAILS[3].place === 'trash')
