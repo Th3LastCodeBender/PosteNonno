@@ -24,6 +24,8 @@ export interface Look {
   labels: boolean
   selectAll: boolean
   titles: boolean
+  /** Le domande sopra la ricerca, con la freccia. */
+  lessons: boolean
   /** "Scrivi nuova email" sopra Ricevute invece che accanto alla ricerca. */
   writeInMenu: boolean
 }
@@ -231,6 +233,9 @@ export function Settings(p: Props) {
       </Toggle>
       <Toggle on={look.titles} onChange={(titles) => onLook({ titles })}>
         Titoli delle colonne
+      </Toggle>
+      <Toggle on={look.lessons} onChange={(lessons) => onLook({ lessons })}>
+        Tutorial
       </Toggle>
       <Toggle on={look.writeInMenu} onChange={(writeInMenu) => onLook({ writeInMenu })}>
         Scrivi nuova email sopra Ricevute

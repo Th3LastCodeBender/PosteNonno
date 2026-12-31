@@ -100,6 +100,7 @@ export function App() {
   const [showLabels, setShowLabels] = useStored('mostra-etichette', true, isBool)
   const [showSelectAll, setShowSelectAll] = useStored('mostra-seleziona', true, isBool)
   const [showTitles, setShowTitles] = useStored('mostra-titoli', true, isBool)
+  const [showLessons, setShowLessons] = useStored('mostra-tutorial', true, isBool)
   const [writeInMenu, setWriteInMenu] = useStored('scrivi-nel-menu', false, isBool)
   const [folder, setFolder] = useState<Folder>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -181,6 +182,7 @@ export function App() {
     }
     if (change.selectAll !== undefined) setShowSelectAll(change.selectAll)
     if (change.titles !== undefined) setShowTitles(change.titles)
+    if (change.lessons !== undefined) setShowLessons(change.lessons)
     if (change.writeInMenu !== undefined) setWriteInMenu(change.writeInMenu)
     if (change.labels !== undefined) {
       setShowLabels(change.labels)
@@ -927,7 +929,7 @@ export function App() {
         onHelp={helper ? () => setDialog({ kind: 'help' }) : undefined}
       />
       <main>
-        {!draft && !open && (
+        {showLessons && !draft && !open && (
           <div className="lessons" role="group" aria-label="Aiuto">
             {LESSONS.map((l) => (
               <button
@@ -1027,7 +1029,7 @@ export function App() {
             setDialog(null)
           }}
           writing={draft !== null}
-          look={{ textSize, dark, tabs: showTabs, moreTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles, writeInMenu }}
+          look={{ textSize, dark, tabs: showTabs, moreTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles, lessons: showLessons, writeInMenu }}
           onLook={changeLook}
           onAdd={() => setDialog({ kind: 'connect' })}
           onRemove={(account) => setDialog({ kind: 'disconnect', account })}
