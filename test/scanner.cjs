@@ -46,7 +46,7 @@ const server = http.createServer((req, res) => {
   const btn = (name) => p.getByRole('button', { name, exact: true })
   const ok = (t) => console.log('ok', t)
   try {
-    await btn('Scrivi nuova email').click(); await p.getByLabel('Messaggio').fill('testo mio')
+    await btn('Come tolgo una pagina?').click(); await p.getByText('Premi qui per scrivere').waitFor(); await btn('Scrivi nuova email').click(); await p.getByText('Premi qui per scansionare').waitFor(); await p.getByLabel('Messaggio').fill('testo mio')
     jpeg = Buffer.from(await p.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 620; c.height = 877
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877); g.fillStyle = '#000'; g.font = '40px sans-serif'; g.fillText('Foglio di prova', 60, 100)
@@ -55,8 +55,8 @@ const server = http.createServer((req, res) => {
     await btn('Allega un documento da scansionare').click(); await p.getByText('Stampante non trovata').waitFor(); assert(await btn('Scansiona').isDisabled())
     await p.getByText('Aspetta 3 minuti').waitFor(); await p.screenshot({ path: path.join(shots, 'scanner-0-non-trovata.png') }); ok('stampante spenta: lo dice e non lascia scansionare')
     await listen(port); await p.getByText('Stampante collegata').waitFor(); assert.equal(await p.getByText('Stampante non trovata').count(), 0); ok('stampante accesa: la trova da sola')
-    await btn('Scansiona').click()
-    await p.getByAltText('Pagina 1').waitFor(); ok('scanner trovato, prima pagina')
+    await p.getByText('Metti il foglio nella stampante').waitFor(); await btn('Scansiona').click()
+    await p.getByAltText('Pagina 1').waitFor(); await p.getByText('Premi qui per togliere questa pagina').waitFor(); await p.screenshot({ path: path.join(shots, 'scanner-4-tutorial.png') }); await p.keyboard.press('Shift'); await p.locator('.guide').waitFor({ state: 'detached' }); ok('tutorial fino a togliere una pagina'); ok('scanner trovato, prima pagina')
     assert.match(orders[0], /<scan:XResolution>300</); assert.match(orders[0], /<pwg:InputSource>Platen</)
     await btn('Aggiungi una pagina').click(); await p.getByAltText('Pagina 2').waitFor()
     assert.equal(await p.evaluate(() => document.querySelector('.pages img').naturalWidth), 620)

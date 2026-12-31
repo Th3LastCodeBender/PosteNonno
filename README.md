@@ -72,6 +72,11 @@ Le etichette di Gmail sono nel menu a sinistra. "Archivia" archivia subito, senz
 Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indirizzo) e da DuckDuckGo
 (che riceve il dominio). Si spengono da Impostazioni.
 
+## Tutorial
+
+Sopra la ricerca ci sono delle domande ("Come scrivo un'email?"): una freccia gigante indica il pulsante da premere, un
+passo alla volta. Un clic altrove o un tasto qualsiasi la toglie. I passi sono in `Guide.tsx`.
+
 ## Aspetto
 
 I caratteri si adattano all'altezza dello schermo: su un 1080p sono più piccoli che su un 1440p, in proporzione.

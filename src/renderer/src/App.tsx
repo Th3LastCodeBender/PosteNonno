@@ -4,6 +4,7 @@ import { NameCategory, PickCategory } from './components/CategoryDialogs'
 import { Compose } from './components/Compose'
 import { Images } from './components/Avatar'
 import { Connect } from './components/Connect'
+import { Guide, LESSONS, type Lesson } from './components/Guide'
 import { Icon } from './components/Icon'
 import { MailList, type Action } from './components/MailList'
 import { FileRow, MailView, type FileAction } from './components/MailView'
@@ -123,6 +124,7 @@ export function App() {
   const [only, setOnly] = useStored<string | null>('solo', null, (v) => v === null || typeof v === 'string')
   const names = [...new Set(accounts.flatMap((a) => labels[a.email] ?? []))].sort((a, b) => a.localeCompare(b, 'it'))
   const categories = real ? fromNames(names) : demoCategories
+  const [lesson, setLesson] = useState<Lesson | null>(null)
   const [images, setImages] = useStored('immagini', true, isBool)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [myName, setMyName] = useState('')
@@ -897,6 +899,21 @@ export function App() {
         onOpen={goTo}
       />
       <main>
+        {!draft && !open && (
+          <div className="lessons" role="group" aria-label="Aiuto">
+            {LESSONS.map((l) => (
+              <button
+                key={l.question}
+                onClick={() => {
+                  if (document.querySelector(l.steps[0]!.target)) setLesson(l)
+                  else setToast({ text: 'Qui non ci sono email con allegati' })
+                }}
+              >
+                {l.question}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="top">
           {!draft && (
             <button className="write" onClick={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}>
@@ -952,6 +969,8 @@ export function App() {
         )}
         {content}
       </main>
+
+      {lesson && <Guide key={lesson.question} steps={lesson.steps} onEnd={() => setLesson(null)} />}
 
       {toast && (
         <div className="toast" role="status">

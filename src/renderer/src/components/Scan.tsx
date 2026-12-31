@@ -189,6 +189,7 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
               </button>
               <button
                 className="btn"
+                data-guide="remove-page"
                 disabled={busy}
                 aria-label={`Togli pagina ${i + 1}`}
                 onClick={() => setPages((all) => all.filter((p) => p !== page))}
@@ -211,7 +212,7 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
           </button>
         )}
         {!busy && (
-          <button className={pages.length > 0 ? 'btn' : 'btn primary'} disabled={!ready} onClick={() => void scan()}>
+          <button data-guide="start-scan" className={pages.length > 0 ? 'btn' : 'btn primary'} disabled={!ready} onClick={() => void scan()}>
             <Icon name="scan" /> {pages.length > 0 ? 'Aggiungi una pagina' : 'Scansiona'}
           </button>
         )}
