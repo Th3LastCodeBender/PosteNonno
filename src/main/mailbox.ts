@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { convert } from 'html-to-text'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject } from 'imapflow'
 import type { Readable } from 'node:stream'
-import { KIND_NAMES, type Attachment, type Contact, type Flag, type Folder, type Mail, type Move, type Tab } from '../renderer/src/types'
+import { KIND_NAMES, type Attachment, type Contact, type Folder, type Mail, type Move, type Tab } from '../renderer/src/types'
 import type { Account } from './account'
 import type { Box, Head, Pause } from './copy'
 
@@ -139,7 +139,7 @@ export abstract class Mailbox {
   abstract unread(): Promise<Record<Tab, number>>
   abstract search(query: string): Promise<Mail[]>
   abstract move(moves: Move[]): Promise<void>
-  abstract mark(gids: string[], folder: Folder, flag: Flag, on: boolean): Promise<void>
+  abstract mark(gids: string[], folder: Folder, unread: boolean): Promise<void>
   protected abstract removeLabel(c: ImapFlow, id: string): Promise<unknown>
   /** Mette in "Inviate" la copia di una mail spedita, se il servizio non lo fa da solo. */
   abstract keepSent(messageId: string, raw: Buffer): Promise<void>
@@ -345,7 +345,6 @@ export abstract class Mailbox {
       loaded: false,
       date: Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString(),
       unread: !mine && !m.flags?.has('\\Seen'),
-      starred: m.flags?.has('\\Flagged') ?? false,
       attachments: contents(m.bodyStructure).files
     }
   }

@@ -14,7 +14,6 @@ interface Props {
   onArchive: () => void
   onTrash: () => void
   onUnread: () => void
-  onStar: () => void
   onRestore: () => void
   onFile: (file: Attachment, action: FileAction) => void
   /** No per le mail già archiviate (le inviate di Gmail lo sono sempre): si sceglie solo l'etichetta. */
@@ -34,11 +33,6 @@ export function MailView(p: Props) {
           <Icon name="back" /> Indietro
         </button>
         <span className="spacer" />
-        {!removed && (
-          <button className="btn starred" aria-pressed={mail.starred} onClick={p.onStar}>
-            <Icon name="star" /> {mail.starred ? 'Togli la stella' : 'Metti la stella'}
-          </button>
-        )}
         {!removed && mail.folder !== 'sent' && (
           <button className="btn" onClick={p.onUnread}>
             <Icon name="unread" /> Segna da leggere

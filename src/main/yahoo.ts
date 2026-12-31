@@ -1,5 +1,6 @@
 import type { ImapFlow, ListResponse, SearchObject } from 'imapflow'
-import type { Contact, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import type { Contact, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import { MAIN } from '../renderer/src/types'
 import { GONE, LIMIT, Mailbox } from './mailbox'
 
 // Su Yahoo un'etichetta è una cartella: ogni mail sta in un posto solo, quindi ha al massimo un'etichetta.
@@ -83,7 +84,7 @@ export class Yahoo extends Mailbox {
 
   async list(folder: Folder, view: string | null): Promise<Mail[]> {
     await this.connected()
-    if (folder === 'inbox') return view && view !== 'primary' ? [] : this.mails('INBOX')
+    if (folder === 'inbox') return view && view !== 'primary' && view !== MAIN ? [] : this.mails('INBOX')
     if (folder !== 'archive') return this.mails(await this.pathOf(folder))
     if (view) return this.labels.has(view) ? this.mails(view) : []
     const archive = this.paths.get('archive')
@@ -101,8 +102,7 @@ export class Yahoo extends Mailbox {
   /** Yahoo cerca in una cartella alla volta; cestino e spam restano fuori. */
   async search(query: string): Promise<Mail[]> {
     await this.connected()
-    const wanted: SearchObject[] =
-      query === 'is:starred' ? [{ flagged: true }] : query.split(/\s+/).filter(Boolean).map((text) => ({ text }))
+    const wanted: SearchObject[] = query.split(/\s+/).filter(Boolean).map((text) => ({ text }))
     if (wanted.length === 0) return []
     const mine = ++this.searches
     const out = new Set([this.paths.get('trash'), this.paths.get('spam')])
@@ -150,15 +150,14 @@ export class Yahoo extends Mailbox {
     if (left.length === gids.length) throw new Error(GONE)
   }
 
-  mark(gids: string[], _folder: Folder, flag: Flag, on: boolean): Promise<void> {
+  mark(gids: string[], _folder: Folder, unread: boolean): Promise<void> {
     // Sul server si segna il contrario: "letta" invece di "da leggere".
-    const [name, add] = flag === 'starred' ? ['\\Flagged', on] : ['\\Seen', !on]
     return this.inOrder(() =>
       this.onMails(gids, async (c, uids) => {
         const range = [...uids.values()].join(',')
-        const done = add
-          ? await c.messageFlagsAdd(range, [name], { uid: true })
-          : await c.messageFlagsRemove(range, [name], { uid: true })
+        const done = unread
+          ? await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
+          : await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
         if (!done) throw this.failed()
       })
     )

@@ -104,9 +104,6 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     await p.locator('.nav .count').waitFor({ state: 'detached' })
     await p.getByLabel('Seleziona tutte').check(); await btn('Segna da leggere').click(); await until(() => !MAILS[2].seen && !MAILS[3].seen)
     await p.locator('.nav .count', { hasText: '2' }).waitFor(); await p.getByLabel('Seleziona tutte').check(); await btn('Segna come lette').click(); await until(() => MAILS[2].seen && MAILS[3].seen); ok('lette e da leggere in blocco')
-    await btn('Stella: Perché no').click(); await until(() => MAILS[2].star); MAILS[1].star = true
-    await nav('Con stella'); await rows(2); await p.getByText('Vecchia bolletta').waitFor(); await btn('Stella: Perché no').click(); await until(() => !MAILS[2].star); await rows(1); MAILS[1].star = false
-    await nav('Ricevute'); await rows(2); ok('stella su Gmail, anche per le mail archiviate')
     await p.getByLabel('Seleziona tutte').check(); await p.screenshot({ path: path.join(shots, 'gmail-5-blocco.png') }); await btn('Elimina').click()
     await until(() => MAILS[2].place === 'trash' && MAILS[3].place === 'trash'); assert.equal(MAILS[1].place, 'all'); await btn('Annulla').click()
     await until(() => [2, 3].every((i) => MAILS[i].place === 'all' && MAILS[i].labels.has('\\Inbox'))); await rows(2); ok('eliminate in blocco e annullate')
@@ -139,8 +136,11 @@ const { PDF, MAILS, LABELS, commands, sent, state, serve, serveSmtp } = require(
     await app.close(); [app, p] = await start()
     await p.locator('.list .row').first().waitFor(); await btn('Impostazioni').click(); await btn('Scollega io@gmail.example').waitFor(); await btn('Chiudi senza salvare').click(); ok('casella ricordata al riavvio, anche dalla versione vecchia')
     MAILS[2].tab = 'promotions'; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.getByText('Nessuna mail in Principale').waitFor()
-    await btn('Promozioni').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.list .row').first().waitFor()
+    await btn('Reclame').click(); await p.getByText('Perché no').waitFor(); await btn('Tutte').click(); await p.locator('.list .row').first().waitFor()
     MAILS[2].tab = undefined; await btn('Principale').click(); await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.getByText('Perché no').waitFor(); ok('schede di Gmail')
+    MAILS[2].tab = 'updates'; MAILS[2].seen = false; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await btn('Principale, 1 da leggere').waitFor(); await p.getByText('Perché no').waitFor(); assert.equal(await btn('Social').count(), 0)
+    await btn('Impostazioni').click(); await p.getByLabel('Mostra anche Social e Aggiornamenti').check(); await btn('Chiudi senza salvare').click(); await p.getByText('Nessuna mail in Principale').waitFor(); await btn('Aggiornamenti, 1 da leggere').click(); await p.getByText('Perché no').waitFor()
+    await btn('Impostazioni').click(); await p.getByLabel('Mostra anche Social e Aggiornamenti').uncheck(); await btn('Chiudi senza salvare').click(); await p.getByText('Perché no').waitFor(); MAILS[2].tab = undefined; MAILS[2].seen = true; ok('Social e Aggiornamenti in Principale, o con il loro filtro')
     await app.close(); assert(!fs.readFileSync(path.join(dir, 'copia.bin')).includes('nonno'))
     const port = server.address().port; for (const x of socks) x.destroy(); await new Promise((r) => server.close(r))
     ;[app, p] = await start(port); await p.getByText('Non riesco a collegarmi').waitFor(); await p.locator('.list .row').first().click()

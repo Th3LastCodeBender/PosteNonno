@@ -24,11 +24,10 @@ interface Props {
   /** Stesse azioni per una riga o per tutte quelle selezionate. */
   actionsFor: (mails: Mail[], bulk: boolean) => Action[]
   onSelect: (ids: string[], on: boolean) => void
-  onStar: (mail: Mail) => void
   onOpen: (mail: Mail) => void
 }
 
-export function MailList({ mails, categories, boxOf, emptyText, selected, selectAll, titles, actionsFor, onSelect, onStar, onOpen }: Props) {
+export function MailList({ mails, categories, boxOf, emptyText, selected, selectAll, titles, actionsFor, onSelect, onOpen }: Props) {
   if (mails.length === 0) return <p className="empty">{emptyText}</p>
   const picked = mails.filter((m) => selected.has(m.id))
   const all = picked.length === mails.length
@@ -60,7 +59,6 @@ export function MailList({ mails, categories, boxOf, emptyText, selected, select
       {/* Stessa struttura delle righe, così ogni titolo sta sopra la sua colonna. */}
       {titles && <div className="line head" aria-hidden="true">
         <span className="pick" />
-        <span className="star" />
         <div className="row">
           <span className="avatar" />
           <span className="who">{mails.every((m) => m.folder === 'sent') ? 'Destinatario' : 'Mittente'}</span>
@@ -87,19 +85,6 @@ export function MailList({ mails, categories, boxOf, emptyText, selected, select
                   onChange={(e) => onSelect([mail.id], e.target.checked)}
                 />
               </label>
-              {mail.folder === 'trash' || mail.folder === 'spam' ? (
-                <span className="star" />
-              ) : (
-                <button
-                  className="star"
-                  aria-pressed={mail.starred}
-                  aria-label={`Stella: ${mail.subject}`}
-                  title={mail.starred ? 'Togli la stella' : 'Metti la stella'}
-                  onClick={() => onStar(mail)}
-                >
-                  <Icon name="star" />
-                </button>
-              )}
               <button className={mail.unread ? 'row unread' : 'row'} onClick={() => onOpen(mail)}>
                 {mail.folder === 'sent' ? (
                   <Avatar name={mail.to} address={mail.to.split(',')[0]!.trim()} />
@@ -111,7 +96,7 @@ export function MailList({ mails, categories, boxOf, emptyText, selected, select
                 <span className="content">
                   {mail.unread && <span className="new">Nuova</span>}
                   {own.map((category) => (
-                    <span className="tag" key={category.id} title={category.name}>
+                    <span className="tag" key={category.id}>
                       <i className="dot" style={{ background: category.color }} />
                       <span>{category.name}</span>
                     </span>

@@ -12,7 +12,7 @@ import { DEFAULT_TEXT, Settings, TEXT_SIZES, type Look } from './components/Sett
 import { Sidebar } from './components/Sidebar'
 import { longDate, normalize, shortDate } from './format'
 import { mockMails, MY_ADDRESS } from './mockData'
-import { FOLDER_NAMES, KIND_NAMES, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Flag, type Folder, type Mail, type Place, type Result, type Tab } from './types'
+import { FOLDER_NAMES, KIND_NAMES, MAIN, TAB_NAMES, type AccountInfo, type Attachment, type Category, type Contact, type Draft, type Folder, type Mail, type Place, type Result, type Tab } from './types'
 
 const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e', '#3b8a8f', '#6b6f76']
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
@@ -87,6 +87,7 @@ export function App() {
   const [textSize, setTextSize] = useStored('testo', DEFAULT_TEXT, (v) => TEXT_SIZES.includes(v as number))
   const [dark, setDark] = useStored('scuro', false, isBool)
   const [showTabs, setShowTabs] = useStored('mostra-schede', true, isBool)
+  const [moreTabs, setMoreTabs] = useStored('mostra-social', false, isBool)
   const [showLabels, setShowLabels] = useStored('mostra-etichette', true, isBool)
   const [showSelectAll, setShowSelectAll] = useStored('mostra-seleziona', true, isBool)
   const [showTitles, setShowTitles] = useStored('mostra-titoli', true, isBool)
@@ -98,9 +99,11 @@ export function App() {
   const [filter, setFilter] = useState<string | null>(null)
   // null: tutte le schede insieme.
   const [pickedTab, setTab] = useState<Tab | null>('primary')
-  // Con i filtri nascosti si vedono tutte, altrimenti le Promozioni sarebbero introvabili.
+  // Con i filtri nascosti si vedono tutte, altrimenti le Reclame sarebbero introvabili.
   const tab = showTabs ? pickedTab : null
-  const [starView, setStarView] = useState(false)
+  const TABS = (Object.keys(TAB_NAMES) as Tab[]).filter((t) => moreTabs || t === 'primary' || t === 'promotions')
+  /** Il filtro in cui si vede una mail: senza il loro, Social e Aggiornamenti stanno in Principale. */
+  const tabOf = (m: Mail): Tab => (m.tab && TABS.includes(m.tab) ? m.tab : 'primary')
   const [selected, setSelected] = useState(new Set<string>())
   const [counts, setCounts] = useState<Record<string, Record<Tab, number>>>({})
   const [failure, setFailure] = useState('')
@@ -145,6 +148,10 @@ export function App() {
     if (change.textSize !== undefined) setTextSize(change.textSize)
     if (change.dark !== undefined) setDark(change.dark)
     if (change.tabs !== undefined) setShowTabs(change.tabs)
+    if (change.moreTabs !== undefined) {
+      setMoreTabs(change.moreTabs)
+      setTab('primary')
+    }
     if (change.selectAll !== undefined) setShowSelectAll(change.selectAll)
     if (change.titles !== undefined) setShowTitles(change.titles)
     if (change.labels !== undefined) {
@@ -180,7 +187,7 @@ export function App() {
   }
 
   const open = mails.find((m) => m.id === openId) ?? found.find((m) => m.id === openId)
-  const search = starView ? 'is:starred' : query.trim()
+  const search = query.trim()
   const searching = search !== ''
 
   const drop = (all: Mail[], email: string) => all.filter((m) => m.account !== email)
@@ -236,13 +243,13 @@ export function App() {
         .catch(() => undefined)
   }
 
-  const view = folder === 'inbox' ? tab : folder === 'archive' ? filter : null
+  const view = folder === 'inbox' ? (tab === 'primary' && !moreTabs ? MAIN : tab) : folder === 'archive' ? filter : null
   useEffect(() => setSelected(new Set()), [folder, view, search, only])
 
   const inView = (m: Mail) =>
     // Un'etichetta mostra anche le mail ancora in Ricevute.
     (m.folder === folder || (folder === 'archive' && !!filter && m.folder === 'inbox')) &&
-    (folder !== 'inbox' || tab === null || (m.tab ?? 'primary') === tab) &&
+    (folder !== 'inbox' || tab === null || tabOf(m) === tab) &&
     (folder !== 'archive' ||
       filter === null ||
       (filter === NO_CATEGORY ? m.categoryIds.length === 0 : m.categoryIds.includes(filter)))
@@ -291,7 +298,7 @@ export function App() {
       if (!stale) setLoading(false)
     }
     // Nella ricerca aspetta che abbia finito di scrivere.
-    const timer = setTimeout(() => void load(), search && !starView ? 1000 : 0)
+    const timer = setTimeout(() => void load(), search ? 1000 : 0)
     return () => {
       stale = true
       clearTimeout(timer)
@@ -299,12 +306,10 @@ export function App() {
   }, [known, folder, view, search, tick])
 
   const words = normalize(query).split(/\s+/).filter(Boolean)
-  // Con stella: anche quelle appena segnate, che la ricerca di Gmail può non dare subito.
-  const source = starView ? [...new Map([...mails, ...found].map((m) => [codeOf(m.id), m])).values()] : real && searching ? found : mails
+  const source = real && searching ? found : mails
   const visible = source
     .filter((m) => {
       if (only && m.account !== only) return false
-      if (starView) return m.starred && m.folder !== 'trash' && m.folder !== 'spam'
       if (searching) {
         if (real) return m.folder !== 'trash' && m.folder !== 'spam'
         if (m.folder === 'spam' || m.folder === 'trash') return false
@@ -319,7 +324,6 @@ export function App() {
 
   const goTo = (f: Folder) => {
     setFolder(f)
-    setStarView(false)
     setOpenId(null)
     setQuery('')
     setFilter(null)
@@ -440,9 +444,9 @@ export function App() {
     })
   }
 
-  const setFlag = async (list: Mail[], flag: Flag, on: boolean) => {
+  const setUnread = async (list: Mail[], unread: boolean) => {
     const ids = new Set(list.map((m) => m.id))
-    const set = (all: Mail[]) => all.map((m) => (ids.has(m.id) ? { ...m, [flag]: on } : m))
+    const set = (all: Mail[]) => all.map((m) => (ids.has(m.id) ? { ...m, unread } : m))
     setMails(set)
     setFound(set)
     setFailure('')
@@ -450,11 +454,11 @@ export function App() {
     settle(list)
     try {
       for (const f of new Set(list.map((m) => m.folder)))
-        await call(window.posta.mark(list.filter((m) => m.folder === f).map((m) => m.id), f, flag, on))
-      if (flag === 'unread') countUnread()
+        await call(window.posta.mark(list.filter((m) => m.folder === f).map((m) => m.id), f, unread))
+      countUnread()
     } catch (e) {
-      const old = new Map(list.map((m) => [m.id, m[flag]]))
-      const back = (all: Mail[]) => all.map((m) => ({ ...m, [flag]: old.get(m.id) ?? m[flag] }))
+      const old = new Map(list.map((m) => [m.id, m.unread]))
+      const back = (all: Mail[]) => all.map((m) => ({ ...m, unread: old.get(m.id) ?? m.unread }))
       setMails(back)
       setFound(back)
       failed(list, e as Error)
@@ -463,7 +467,7 @@ export function App() {
 
   const mark = (list: Mail[], read: boolean) => {
     setSelected(new Set())
-    void setFlag(list, 'unread', !read)
+    void setUnread(list, !read)
   }
 
   const mailOf = (id: string) => mails.find((m) => m.id === id) ?? found.find((m) => m.id === id)
@@ -527,10 +531,6 @@ export function App() {
         label: free ? 'Archivia' : 'Etichetta',
         run: () => setDialog({ kind: 'pick', mailIds: list.map((m) => m.id) })
       })
-    if (bulk && every('inbox', 'sent', 'archive')) {
-      const on = list.some((m) => !m.starred)
-      actions.push({ icon: 'star', label: on ? 'Metti la stella' : 'Togli la stella', run: () => void setFlag(list, 'starred', on) })
-    }
     if (every('archive', 'trash', 'spam')) actions.push({ icon: 'inbox', label: 'Rimetti a posto', run: () => restore(list) })
     if (every('inbox', 'sent', 'archive', 'spam')) actions.push({ icon: 'trash', label: 'Elimina', danger: true, run: () => trash(list) })
     return actions
@@ -637,7 +637,6 @@ export function App() {
         body: textOf(d),
         date: new Date().toISOString(),
         unread: false,
-        starred: false,
         attachments: d.attachments
       },
       ...all
@@ -683,11 +682,17 @@ export function App() {
   }
 
   if (known === undefined) return null
-  const TABS = Object.keys(TAB_NAMES) as Tab[]
   const newIn = (t: Tab, email?: string) =>
-    mails.filter((m) => m.account === email && m.folder === 'inbox' && m.unread && (m.tab ?? 'primary') === t).length
+    mails.filter((m) => m.account === email && m.folder === 'inbox' && m.unread && tabOf(m) === t).length
   const unreadOf = (t: Tab, emails: string[]) =>
-    real ? emails.reduce((sum, email) => sum + (counts[email]?.[t] ?? newIn(t, email)), 0) : newIn(t)
+    real
+      ? emails.reduce((sum, email) => {
+          const count = counts[email]
+          // Il servizio conta sempre tutti e quattro: chi non ha un filtro suo va in Principale.
+          const mine = (Object.keys(TAB_NAMES) as Tab[]).filter((x) => x === t || (t === 'primary' && !TABS.includes(x)))
+          return sum + (count ? mine.reduce((n, x) => n + count[x], 0) : newIn(t, email))
+        }, 0)
+      : newIn(t)
   const everyone = accounts.map((a) => a.email)
   const shown = only ? [only] : everyone
   const unreadIn = Object.fromEntries(TABS.map((t) => [t, unreadOf(t, shown)])) as Record<Tab, number>
@@ -735,7 +740,6 @@ export function App() {
           setOpenId(null)
           mark([open], false)
         }}
-        onStar={() => void setFlag([open], 'starred', !open.starred)}
         onTrash={() => trash([open])}
         onRestore={() => restore([open])}
         onFile={(file, action) => void onFile(open, file, action)}
@@ -746,10 +750,10 @@ export function App() {
     const files = visible.flatMap((m) => m.attachments.map((file, i) => ({ file, m, key: `${m.id}-${i}` })))
     content = (
       <>
-        <h1>{starView ? 'Con stella' : searching ? 'Risultati della ricerca' : (activeCategory?.name ?? FOLDER_NAMES[folder])}{onlyBox && ` · ${boxName(onlyBox)}`}</h1>
+        <h1>{searching ? 'Risultati della ricerca' : (activeCategory?.name ?? FOLDER_NAMES[folder])}{onlyBox && ` · ${boxName(onlyBox)}`}</h1>
         {folder === 'inbox' && !searching && showTabs && (
           <div className="chips" role="group" aria-label="Schede">
-            {(Object.keys(TAB_NAMES) as Tab[]).map((t) => (
+            {TABS.map((t) => (
               <button
                 key={t}
                 className="chip"
@@ -808,8 +812,8 @@ export function App() {
             </div>
           </>
         )}
-        {loading && ((searching && !starView) || visible.length === 0) ? (
-          <p className="empty">{searching && !starView ? 'Cerco…' : 'Carico la posta…'}</p>
+        {loading && (searching || visible.length === 0) ? (
+          <p className="empty">{searching ? 'Cerco…' : 'Carico la posta…'}</p>
         ) : visible.length === 0 && shown.some((email) => problems[email]) ? null : folder === 'archive' && showFiles && !searching ? (
           files.length > 0 ? (
             <ul className="files">
@@ -831,9 +835,7 @@ export function App() {
             boxOf={many && !only ? boxOf : undefined}
             categories={showLabels ? categories : []}
             emptyText={
-              starView
-                ? 'Nessuna mail con la stella. Per metterla, premi la stella accanto alla mail.'
-                : searching
+              searching
                 ? 'Non ho trovato niente. Prova con un’altra parola.'
                 : folder === 'inbox' && tab
                   ? `Nessuna mail in ${TAB_NAMES[tab]}.`
@@ -846,7 +848,6 @@ export function App() {
             onSelect={(ids, on) =>
               setSelected((old) => new Set(on ? [...old, ...ids] : [...old].filter((id) => !ids.includes(id))))
             }
-            onStar={(mail) => void setFlag([mail], 'starred', !mail.starred)}
             onOpen={openMail}
           />
         )}
@@ -865,19 +866,13 @@ export function App() {
         unread={TABS.reduce((sum, t) => sum + unreadOf(t, everyone), 0)}
         // Mentre scrive il menu è disattivato: si esce solo con "Indietro", così non perde il testo.
         locked={draft !== null}
-        starred={starView}
         labels={showLabels ? categories : null}
-        label={folder === 'archive' && !starView && filter ? filter : null}
+        label={folder === 'archive' && filter ? filter : null}
         onLabel={(id) => {
           goTo('archive')
           setFilter(id)
         }}
         onNewLabel={() => setDialog({ kind: 'name', category: null })}
-        onStarred={() => {
-          goTo('inbox')
-          setFound([])
-          setStarView(true)
-        }}
         onOpen={goTo}
         onWrite={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}
       />
@@ -891,10 +886,7 @@ export function App() {
                 aria-label="Cerca"
                 placeholder="Cerca una mail o un documento"
                 value={query}
-                onChange={(e) => {
-                  setStarView(false)
-                  setQuery(e.target.value)
-                }}
+                onChange={(e) => setQuery(e.target.value)}
               />
               {query !== '' && (
                 <button className="btn" onClick={() => setQuery('')}>
@@ -962,7 +954,7 @@ export function App() {
             setDialog(null)
           }}
           writing={draft !== null}
-          look={{ textSize, dark, tabs: showTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles }}
+          look={{ textSize, dark, tabs: showTabs, moreTabs, labels: showLabels, selectAll: showSelectAll, titles: showTitles }}
           onLook={changeLook}
           onAdd={() => setDialog({ kind: 'connect' })}
           onRemove={(account) => setDialog({ kind: 'disconnect', account })}

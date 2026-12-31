@@ -18,6 +18,8 @@ export interface Look {
   textSize: number
   dark: boolean
   tabs: boolean
+  /** Filtri a parte per Social e Aggiornamenti. */
+  moreTabs: boolean
   labels: boolean
   selectAll: boolean
   titles: boolean
@@ -137,8 +139,14 @@ export function Settings(p: Props) {
       </Toggle>
       <Toggle on={look.tabs} onChange={(tabs) => onLook({ tabs })}>
         Mostra i filtri sotto Ricevute
-        <small>Principale, Promozioni, Social e Aggiornamenti. Senza, le mail stanno tutte insieme.</small>
+        <small>Principale, Reclame e Tutte.</small>
       </Toggle>
+      {look.tabs && (
+        <Toggle on={look.moreTabs} onChange={(moreTabs) => onLook({ moreTabs })}>
+          Mostra anche Social e Aggiornamenti
+          <small>Se no, stanno in Principale.</small>
+        </Toggle>
+      )}
       <Toggle on={look.labels} onChange={(labels) => onLook({ labels })}>
         Mostra le etichette
         <small>Nel menu a sinistra e accanto alle mail. Nasconderle non le elimina.</small>
@@ -176,7 +184,7 @@ export function Settings(p: Props) {
             <>
               <Toggle on={options.notify} onChange={(notify) => setOptions({ ...options, notify })}>
                 Avvisami quando arriva una mail
-                <small>Non per Promozioni e Social.</small>
+                <small>Non per Reclame e Social.</small>
               </Toggle>
               <Toggle on={options.stay} onChange={(stay) => setOptions({ ...options, stay })}>
                 Tieni Posta sempre pronta

@@ -1,5 +1,6 @@
 import type { FetchMessageObject, ImapFlow, ListResponse } from 'imapflow'
-import type { Contact, Flag, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import type { Contact, Folder, Mail, Move, Place, Tab } from '../renderer/src/types'
+import { MAIN } from '../renderer/src/types'
 import { GONE, LIMIT, Mailbox } from './mailbox'
 
 // Su Gmail una mail è una sola e ha delle etichette: archiviare vuol dire togliere "Posta in arrivo".
@@ -80,7 +81,7 @@ export class Gmail extends Mailbox {
       const special = await this.tabs(c)
       const tabOf = (uid: number): Tab => special.get(uid) ?? 'primary'
       const all = (await c.search({ all: true }, { uid: true })) || []
-      const last = all.filter((uid) => !view || tabOf(uid) === view).sort((a, b) => a - b).slice(-LIMIT)
+      const last = all.filter((uid) => !view || (view === MAIN ? tabOf(uid) !== 'promotions' : tabOf(uid) === view)).sort((a, b) => a - b).slice(-LIMIT)
       if (last.length === 0) return []
       return (await this.heads(c, last, true)).map((m) => ({ ...this.mail('inbox', m), tab: tabOf(m.uid) }))
     })
@@ -132,17 +133,16 @@ export class Gmail extends Mailbox {
     })
   }
 
-  mark(gids: string[], folder: Folder, flag: Flag, on: boolean): Promise<void> {
+  mark(gids: string[], folder: Folder, unread: boolean): Promise<void> {
     // Sul server si segna il contrario: "letta" invece di "da leggere".
-    const [name, add] = flag === 'starred' ? ['\\Flagged', on] : ['\\Seen', !on]
     return this.inOrder(async () =>
       this.inPath(await this.pathOf(away(folder) ? folder : 'archive'), false, async (c) => {
         const uids = [...(await this.findAll(c, gids)).values()]
         if (uids.length === 0) throw new Error(GONE)
         const range = uids.join(',')
-        const done = add
-          ? await c.messageFlagsAdd(range, [name], { uid: true })
-          : await c.messageFlagsRemove(range, [name], { uid: true })
+        const done = unread
+          ? await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
+          : await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
         if (!done) throw this.failed()
       })
     )

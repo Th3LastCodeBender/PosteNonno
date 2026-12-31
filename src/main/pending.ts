@@ -1,11 +1,11 @@
-import type { Flag, Folder, Move } from '../renderer/src/types'
+import type { Folder, Move } from '../renderer/src/types'
 import type { Mailbox } from './mailbox'
 import { readSecret, removeSecret, writeSecret } from './secret'
 
 // Quello che si fa sulle mail si scrive prima qui e poi si dice al servizio. Se manca internet, se il
 // servizio chiede una pausa o se Posta viene chiusa subito, si riprende da dove si era rimasti.
 
-type Work = { kind: 'move'; moves: Move[] } | { kind: 'mark'; gids: string[]; folder: Folder; flag: Flag; on: boolean }
+type Work = { kind: 'move'; moves: Move[] } | { kind: 'mark'; gids: string[]; folder: Folder; unread: boolean }
 type Step = Work & { tries: number }
 
 const FILE = 'sospesi.bin'
@@ -21,6 +21,11 @@ function all(): Record<string, Step[]> {
   if (steps) return steps
   try {
     steps = JSON.parse(readSecret(FILE) ?? '{}') as Record<string, Step[]>
+    // Nella 0.1.3 "letta" e "stella" si scrivevano in un altro modo: la prima si traduce, la seconda non c'è più.
+    for (const [email, list] of Object.entries(steps))
+      steps[email] = (list as (Step & { flag?: string; on?: boolean })[]).flatMap(({ flag, on, ...step }) =>
+        flag === undefined ? [step as Step] : flag === 'unread' ? [{ ...step, unread: on === true } as Step] : []
+      )
   } catch {
     steps = {}
   }
@@ -42,7 +47,7 @@ async function run(box: Mailbox): Promise<void> {
     await box.check()
     try {
       if (step.kind === 'move') await box.move(step.moves)
-      else await box.mark(step.gids, step.folder, step.flag, step.on)
+      else await box.mark(step.gids, step.folder, step.unread)
     } catch (error) {
       if (!box.online && ++step.tries < MAX_TRIES) {
         save()

@@ -125,7 +125,7 @@ async function read(id: unknown, unread: unknown): Promise<string> {
   copy.markedInCopy(email, gid, { unread: false })
   // Il testo di una mail non cambia mai: se c'è già, al servizio si dice solo che è stata letta.
   if (saved !== undefined) {
-    if (unread === true) void perform(box, { kind: 'mark', gids: [gid], folder: folderOf(String(id).split(':')[0]), flag: 'unread', on: false }).catch(() => undefined)
+    if (unread === true) void perform(box, { kind: 'mark', gids: [gid], folder: folderOf(String(id).split(':')[0]), unread: false }).catch(() => undefined)
     return saved
   }
   const body = await ask(box, (b) => b.read(gid))
@@ -352,15 +352,14 @@ export function setupIpc(screen: Screen): void {
       }
     })
   )
-  handle('mark', (ids, folder, flag, on) =>
+  handle('mark', (ids, folder, unread) =>
     split(ids as string[], (id) => id, async (box, items) => {
-      const kind = flag === 'starred' ? 'starred' : 'unread'
-      const note = (value: boolean) => items.forEach(({ gid }) => copy.markedInCopy(box.account.email, gid, { [kind]: value }))
-      note(on === true)
+      const note = (value: boolean) => items.forEach(({ gid }) => copy.markedInCopy(box.account.email, gid, { unread: value }))
+      note(unread === true)
       try {
-        await perform(box, { kind: 'mark', gids: items.map((i) => i.gid), folder: folderOf(folder), flag: kind, on: on === true })
+        await perform(box, { kind: 'mark', gids: items.map((i) => i.gid), folder: folderOf(folder), unread: unread === true })
       } catch (error) {
-        note(on !== true)
+        note(unread !== true)
         throw error
       }
     })

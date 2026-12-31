@@ -162,7 +162,7 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     const skew = await p.evaluate(() => { const x = (r, s) => r.querySelector(s).getBoundingClientRect().left; const h = document.querySelector('.head .row'); return Math.max(...[...document.querySelectorAll('.list .row')].flatMap((r) => ['.who', '.box', '.content', '.docs'].map((s) => Math.abs(x(r, s) - x(h, s))))) })
     assert(skew < 1); ok('ordine per data, colonna Casella allineata, da leggere sommate')
     await only('Yahoo'); await p.getByRole('heading', { name: 'Ricevute · Yahoo' }).waitFor(); await rows(2); await only('Gmail'); await rows(2); await p.getByText('Perché no').waitFor(); await only('Tutte le caselle'); await rows(4)
-    await btn('Promozioni').click(); await p.getByText('Nessuna mail in Promozioni').waitFor(); await btn('Principale, 3 da leggere').click(); ok('una casella alla volta')
+    await btn('Reclame').click(); await p.getByText('Nessuna mail in Reclame').waitFor(); await btn('Principale, 3 da leggere').click(); ok('una casella alla volta')
     await row('Saluti dal mare').locator('.row').click(); await p.getByText('Qui si sta bene').waitFor(); await p.getByText('Casella: nonno@yahoo.example').waitFor(); await until(() => mare.seen); ok('mail di Yahoo aperta e segnata letta')
     await btn('Rispondi').click(); assert.equal(await p.getByLabel('Da', { exact: true }).inputValue(), 'nonno@yahoo.example')
     await p.getByLabel('Messaggio').fill('Divertiti'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
@@ -173,7 +173,6 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     sent.push = (m) => { const id = m.raw.match(/^Message-ID: <(.*)>/mi)[1]; const copia = mail('AMyvSola', 'Sent', 'Sola', 'Nonno', 'nonno', 30, 'x'); copia.env = copia.env.replace('nonno@prova>', id + '>'); MAILS.push(copia); return push(m) }
     await only('Yahoo'); await btn('Scrivi').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
     assert.match(sent[1].raw, /nonno@yahoo/); assert.equal(MAILS.filter((m) => m.box === 'Sent').length, 3); await only('Tutte le caselle'); await rows(4); ok('nessuna copia doppia in Inviate')
-    await btn('Stella: Assemblea').click(); await until(() => casa.star); await nav('Con stella'); await rows(1); await btn('Stella: Assemblea').click(); await until(() => !casa.star); await nav('Ricevute'); await rows(4); ok('stella su Yahoo')
     await btn('Archivia: Assemblea').click(); await dlg('Aggiungi ad archivio').click(); await until(() => casa.box === 'Archive'); await rows(3)
     await btn('Annulla').click(); await until(() => casa.box === 'Inbox'); await rows(4); ok('archivia e annulla su Yahoo')
     await btn('Bollette').click(); await p.getByText('Acqua dicembre').waitFor(); await rows(1); await btn('Vacanze').click(); await p.getByText('Qui non c’è ancora niente').waitFor(); ok('cartelle di Yahoo ed etichette di Gmail nello stesso menu')

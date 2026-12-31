@@ -39,14 +39,11 @@ export interface Mail {
   loaded?: boolean
   date: string
   unread: boolean
-  starred: boolean
   attachments: Attachment[]
 }
 
 /** Dove sta una mail. */
 export type Place = Pick<Mail, 'folder' | 'categoryIds'>
-
-export type Flag = 'unread' | 'starred'
 
 /** Uno spostamento: codice della mail, da dove, a dove. */
 export interface Move {
@@ -137,7 +134,7 @@ export interface PostaApi {
   saved: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   list: (email: string, folder: Folder, view: string | null) => Promise<Result<Mail[]>>
   move: (moves: Move[]) => Promise<Result<void>>
-  mark: (ids: string[], folder: Folder, flag: Flag, on: boolean) => Promise<Result<void>>
+  mark: (ids: string[], folder: Folder, unread: boolean) => Promise<Result<void>>
   /** Quante da leggere in ogni scheda. */
   unread: (email: string) => Promise<Result<Record<Tab, number>>>
   categories: (email: string) => Promise<Result<string[]>>
@@ -168,9 +165,12 @@ export interface PostaApi {
   saveFile: (id: string, part: string, name: string) => Promise<Result<boolean>>
 }
 
+/** Ricevute senza le reclame: Principale quando Social e Aggiornamenti non hanno un filtro loro. */
+export const MAIN = 'main'
+
 export const TAB_NAMES: Record<Tab, string> = {
   primary: 'Principale',
-  promotions: 'Promozioni',
+  promotions: 'Reclame',
   social: 'Social',
   updates: 'Aggiornamenti'
 }

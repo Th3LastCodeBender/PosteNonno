@@ -34,7 +34,7 @@ Impostazioni > "Aggiungi casella". Le mail stanno tutte insieme; da Impostazioni
 2. Inserisci indirizzo e password per le app.
 
 Su Yahoo le etichette sono cartelle, quindi ogni mail ne ha al massimo una. Eliminando un'etichetta le
-sue mail passano prima in archivio. Le schede Promozioni, Social e Aggiornamenti sono solo di Gmail:
+sue mail passano prima in archivio. Reclame, Social e Aggiornamenti sono solo di Gmail:
 le mail di Yahoo stanno in Principale.
 
 ### Cosa cambia nelle caselle
@@ -58,9 +58,10 @@ o si chiude subito dopo, l'operazione resta in coda e riparte da sola. Bozza e c
 ## Lavorare con le mail
 
 Ogni riga ha i pulsanti rapidi (letta o da leggere, archivia, elimina),
-che compaiono passandoci sopra con il mouse. La stella è quella di Gmail; "Con stella" le mostra tutte. Con le caselle a sinistra si
+che compaiono passandoci sopra con il mouse. Con le caselle a sinistra si
 selezionano più mail e i pulsanti sopra l'elenco valgono per tutte. In Ricevute ci sono le schede di
-Gmail: Principale, Promozioni, Social, Aggiornamenti.
+Gmail: Principale e Reclame (le Promozioni). Social e Aggiornamenti stanno in Principale; da Impostazioni si
+può dar loro un filtro a parte.
 
 Le etichette di Gmail sono nel menu a sinistra; "Archivia" chiede se mettere la mail in archivio o in
 un'etichetta. Scrivendo il destinatario, l'app propone gli indirizzi delle ultime mille mail.
@@ -76,7 +77,7 @@ nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etiche
 
 ## Avvisi e aggiornamenti
 
-Quando arriva una mail compare un avviso; un clic la apre. Promozioni e Social non avvisano. Da
+Quando arriva una mail compare un avviso; un clic la apre. Reclame e Social non avvisano. Da
 Impostazioni si può spegnere, oppure scegliere "Tieni Posta sempre pronta": si apre con il computer e
 resta accesa vicino all'orologio anche a finestra chiusa.
 

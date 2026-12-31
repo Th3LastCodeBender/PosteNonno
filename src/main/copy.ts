@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FetchMessageObject } from 'imapflow'
-import type { Contact, Mail, Place } from '../renderer/src/types'
+import { MAIN, type Contact, type Mail, type Place } from '../renderer/src/types'
 
 // Copia locale: elenchi e testi già letti, cifrati come la password. Serve ad aprire subito e senza internet.
 
@@ -101,6 +101,7 @@ export function movedInCopy(email: string, gid: string, to: Place): void {
     const next: Mail = { ...mail, ...to, id: `${to.folder}:${email}/${gid}` }
     const keys = [`${to.folder}|null`]
     if (to.folder === 'inbox') keys.push(`inbox|${mail.tab ?? 'primary'}`)
+    if (to.folder === 'inbox' && mail.tab !== 'promotions') keys.push(`inbox|${MAIN}`)
     if (to.folder === 'archive' && to.categoryIds.length === 0) keys.push('archive|')
     if (to.folder === 'inbox' || to.folder === 'archive') keys.push(...to.categoryIds.map((id) => `archive|${id}`))
     for (const key of keys) {

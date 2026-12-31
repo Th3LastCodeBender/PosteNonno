@@ -6,8 +6,6 @@ const MAIN: Folder[] = ['sent', 'archive', 'trash']
 interface Props {
   folder: Folder
   unread: number
-  /** Si stanno guardando le mail con la stella. */
-  starred: boolean
   locked: boolean
   onOpen: (folder: Folder) => void
   /** null: etichette nascoste. */
@@ -16,16 +14,15 @@ interface Props {
   label: string | null
   onLabel: (id: string) => void
   onNewLabel: () => void
-  onStarred: () => void
   onWrite: () => void
 }
 
-export function Sidebar({ folder, unread, starred, locked, labels, label, onLabel, onNewLabel, onOpen, onStarred, onWrite }: Props) {
+export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, onWrite }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
       className={f === 'spam' ? 'nav nav-small' : 'nav'}
-      aria-current={folder === f && !starred && !label ? 'page' : undefined}
+      aria-current={folder === f && !label ? 'page' : undefined}
       disabled={locked}
       onClick={() => onOpen(f)}
     >
@@ -43,10 +40,6 @@ export function Sidebar({ folder, unread, starred, locked, labels, label, onLabe
       </button>
       <nav>
         {item('inbox')}
-        <button className="nav" aria-current={starred ? 'page' : undefined} disabled={locked} onClick={onStarred}>
-          <Icon name="star" />
-          <span>Con stella</span>
-        </button>
         {MAIN.map(item)}
       </nav>
       {labels && <nav className="labels" aria-label="Etichette">
@@ -55,7 +48,6 @@ export function Sidebar({ folder, unread, starred, locked, labels, label, onLabe
           <button
             key={l.id}
             className="nav nav-small"
-            title={l.name}
             aria-current={label === l.id ? 'page' : undefined}
             disabled={locked}
             onClick={() => onLabel(l.id)}
