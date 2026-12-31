@@ -12,6 +12,7 @@ const api: PostaApi = {
   setOptions: (options) => ipcRenderer.invoke('setOptions', options),
   setDark: (dark) => ipcRenderer.invoke('setDark', dark),
   readyVersion: () => ipcRenderer.invoke('readyVersion'),
+  version: () => ipcRenderer.invoke('version'),
   openUpdatePage: () => ipcRenderer.invoke('openUpdatePage'),
   writing: (on) => ipcRenderer.invoke('writing', on),
   onNews: (work) => listen('news', work),

@@ -119,6 +119,8 @@ export interface PostaApi {
   setDark: (dark: boolean) => Promise<Result<void>>
   /** Solo su Mac: versione nuova da scaricare a mano, o vuoto. */
   readyVersion: () => Promise<Result<string>>
+  /** La versione installata. */
+  version: () => Promise<Result<string>>
   openUpdatePage: () => Promise<Result<void>>
   /** Con una mail iniziata Posta non si aggiorna. */
   writing: (on: boolean) => Promise<Result<void>>

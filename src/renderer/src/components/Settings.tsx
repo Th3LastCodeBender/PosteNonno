@@ -67,8 +67,10 @@ export function Settings(p: Props) {
   const [value, setValue] = useState(p.name)
   const [options, setOptions] = useState<Options | null>(null)
   const [error, setError] = useState('')
+  const [version, setVersion] = useState('')
   useEffect(() => {
     call(window.posta.options()).then(setOptions).catch(() => undefined)
+    call(window.posta.version()).then(setVersion).catch(() => undefined)
   }, [])
 
   // Ogni scelta vale subito, senza "Salva".
@@ -218,6 +220,7 @@ export function Settings(p: Props) {
         <button className="btn primary" onClick={close}>
           Chiudi
         </button>
+        {version && <span className="version">Versione {version}</span>}
       </div>
     </Modal>
   )

@@ -171,7 +171,7 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     // Se la copia la mette già Yahoo, non se ne aggiunge un'altra.
     const push = sent.push.bind(sent)
     sent.push = (m) => { const id = m.raw.match(/^Message-ID: <(.*)>/mi)[1]; const copia = mail('AMyvSola', 'Sent', 'Sola', 'Nonno', 'nonno', 30, 'x'); copia.env = copia.env.replace('nonno@prova>', id + '>'); MAILS.push(copia); return push(m) }
-    await only('Yahoo'); await btn('Scrivi').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
+    await only('Yahoo'); await btn('Scrivi nuova email').click(); await p.getByLabel('A chi').fill('zio@prova.example'); await btn('Invia').click(); await p.getByText('Mail inviata').waitFor({ timeout: 15000 })
     assert.match(sent[1].raw, /nonno@yahoo/); assert.equal(MAILS.filter((m) => m.box === 'Sent').length, 3); await only('Tutte'); await rows(4); ok('nessuna copia doppia in Inviate')
     await btn('Archivia: Assemblea').click(); await until(() => casa.box === 'Archive'); await rows(3)
     await btn('Annulla').click(); await until(() => casa.box === 'Inbox'); await rows(4); ok('archivia e annulla su Yahoo')
@@ -187,7 +187,7 @@ const inSet = (set, n, last) => set.split(',').some((r) => { const [a, b = a] = 
     assert.equal(mare.box, 'Archive'); assert.equal(casa.box, 'Archive'); assert.equal(MAILS.length, 6); ok('etichetta eliminata: su Yahoo le mail passano prima in archivio')
     await nav('Archivio'); await p.getByText('Saluti dal mare').waitFor(); await p.getByText('Acqua dicembre').waitFor()
     await p.getByLabel('Cerca').fill('acqua dicembre'); await rows(1); await row('Acqua dicembre').locator('.row').click(); await p.getByText('Importo').waitFor(); ok('ricerca su Yahoo'); await btn('Indietro').click(); await btn('Cancella').click()
-    await btn('Scrivi').click(); await p.getByLabel('Da', { exact: true }).selectOption('nonno@yahoo.example'); await p.getByLabel('A chi').pressSequentially('leon'); await p.getByRole('option', { name: 'Leonarda' }).click(); await btn('Indietro').click(); await btn('Butta via').click(); ok('indirizzi da tutte le caselle')
+    await btn('Scrivi nuova email').click(); await p.getByLabel('Da', { exact: true }).selectOption('nonno@yahoo.example'); await p.getByLabel('A chi').pressSequentially('leon'); await p.getByRole('option', { name: 'Leonarda' }).click(); await btn('Indietro').click(); await btn('Butta via').click(); ok('indirizzi da tutte le caselle')
     await app.close(); down = true; for (const x of socks) x.destroy(); [app, p] = await start()
     await p.getByText('nonno@yahoo.example: Non riesco a collegarmi a Yahoo').waitFor(); await nav('Archivio'); await p.getByText('Vecchia bolletta').waitFor(); await p.getByText('Saluti dal mare').waitFor(); await shot('4-yahoo-fermo'); ok('Yahoo fermo: Gmail funziona e di Yahoo resta la copia')
     down = false; await btn('Impostazioni').click(); await btn('Aggiorna').click(); await p.waitForFunction(() => !document.querySelector('.problem')); ok('Yahoo torna')

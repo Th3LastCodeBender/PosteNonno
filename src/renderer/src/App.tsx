@@ -54,6 +54,9 @@ interface Toast {
 
 const isBool = (value: unknown) => typeof value === 'boolean'
 
+// Le grandezze sono pensate per uno schermo alto 1440: su uno più basso i caratteri si stringono in proporzione.
+const screenScale = () => Math.min(1.5, Math.max(0.75, screen.height / 1440))
+
 const NO_CATEGORY = ''
 // Per un minuto dopo uno spostamento vale quello che si vede qui: Gmail può metterci un po' ad aggiornarsi.
 const SETTLE = 60_000
@@ -136,7 +139,15 @@ export function App() {
   const settling = (m: Mail) => Date.now() - (recent.current.get(codeOf(m.id)) ?? 0) < SETTLE
 
   useEffect(() => {
-    document.documentElement.style.fontSize = `${textSize}px`
+    const fit = () => (document.documentElement.style.fontSize = `${textSize * screenScale()}px`)
+    fit()
+    // La finestra può passare su un altro schermo.
+    window.addEventListener('resize', fit)
+    window.addEventListener('focus', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      window.removeEventListener('focus', fit)
+    }
   }, [textSize])
 
   // Prima che la pagina si disegni, così non lampeggia chiara.
@@ -884,10 +895,14 @@ export function App() {
         }}
         onNewLabel={() => setDialog({ kind: 'name', category: null })}
         onOpen={goTo}
-        onWrite={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}
       />
       <main>
         <div className="top">
+          {!draft && (
+            <button className="write" onClick={() => setDraft({ ...EMPTY_DRAFT, from: only ?? accounts[0]?.email })}>
+              <Icon name="write" /> Scrivi nuova email
+            </button>
+          )}
           {!draft && !open && (
             <div className="search">
               <Icon name="search" />
@@ -905,6 +920,7 @@ export function App() {
               )}
             </div>
           )}
+          {(draft || open) && <span className="spacer" />}
           <button className="gear" onClick={() => setDialog({ kind: 'settings' })}>
             <Icon name="settings" /> Impostazioni
           </button>

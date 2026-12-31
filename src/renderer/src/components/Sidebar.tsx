@@ -14,10 +14,9 @@ interface Props {
   label: string | null
   onLabel: (id: string) => void
   onNewLabel: () => void
-  onWrite: () => void
 }
 
-export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen, onWrite }: Props) {
+export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewLabel, onOpen }: Props) {
   const item = (f: Folder) => (
     <button
       key={f}
@@ -34,10 +33,6 @@ export function Sidebar({ folder, unread, locked, labels, label, onLabel, onNewL
 
   return (
     <aside className="sidebar">
-      <button className="write" disabled={locked} onClick={onWrite}>
-        <Icon name="write" />
-        Scrivi
-      </button>
       <nav>
         {item('inbox')}
         {MAIN.map(item)}

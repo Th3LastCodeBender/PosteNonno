@@ -287,6 +287,7 @@ export function setupIpc(screen: Screen): void {
     return saved
   })
   handle('readyVersion', () => (byHand ? readyVersion() : ''))
+  handle('version', () => app.getVersion())
   handle('openUpdatePage', openUpdatePage)
 
   const save = () => saveAccounts([...boxes.values()].map((b) => b.account))

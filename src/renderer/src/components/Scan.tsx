@@ -126,7 +126,7 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
 
   const ready = printer === 'ready'
   return (
-    <Modal key="scan" wide title="Scansiona documento" onClose={close}>
+    <Modal key="scan" wide title="Allega un documento da scansionare" onClose={close}>
       {busy ? (
         <p className="printer" role="status">
           <Icon name="scan" /> Scansione in corso…

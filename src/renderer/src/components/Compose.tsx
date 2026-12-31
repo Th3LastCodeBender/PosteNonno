@@ -167,7 +167,7 @@ export function Compose({ initial, restored, contacts, accounts, onClose, onSend
           <Icon name="clip" /> Allega documento
         </button>
         <button className="btn" onClick={() => setScanning(true)}>
-          <Icon name="scan" /> Scansiona documento
+          <Icon name="scan" /> Allega un documento da scansionare
         </button>
         <input
           ref={picker}

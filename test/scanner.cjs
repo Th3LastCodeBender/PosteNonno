@@ -46,13 +46,13 @@ const server = http.createServer((req, res) => {
   const btn = (name) => p.getByRole('button', { name, exact: true })
   const ok = (t) => console.log('ok', t)
   try {
-    await btn('Scrivi').click(); await p.getByLabel('Messaggio').fill('testo mio')
+    await btn('Scrivi nuova email').click(); await p.getByLabel('Messaggio').fill('testo mio')
     jpeg = Buffer.from(await p.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 620; c.height = 877
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 620, 877); g.fillStyle = '#000'; g.font = '40px sans-serif'; g.fillText('Foglio di prova', 60, 100)
       return c.toDataURL('image/jpeg').split(',')[1]
     }), 'base64')
-    await btn('Scansiona documento').click(); await p.getByText('Stampante non trovata').waitFor(); assert(await btn('Scansiona').isDisabled())
+    await btn('Allega un documento da scansionare').click(); await p.getByText('Stampante non trovata').waitFor(); assert(await btn('Scansiona').isDisabled())
     await p.getByText('Aspetta 3 minuti').waitFor(); await p.screenshot({ path: path.join(shots, 'scanner-0-non-trovata.png') }); ok('stampante spenta: lo dice e non lascia scansionare')
     await listen(port); await p.getByText('Stampante collegata').waitFor(); assert.equal(await p.getByText('Stampante non trovata').count(), 0); ok('stampante accesa: la trova da sola')
     await btn('Scansiona').click()
@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
     raw.slice(start).split('\n').slice(3).filter((l) => l.endsWith(' n ')).forEach((l, i) => assert(raw.slice(Number(l.slice(0, 10))).startsWith(`${i + 1} 0 obj`)))
     assert.equal(raw.split(jpeg.toString('latin1')).length, 3); ok('PDF di due pagine allegato')
     await off()
-    await btn('Scansiona documento').click(); await p.waitForTimeout(500); await btn('Annulla').click(); ok('chiusura durante la ricerca')
+    await btn('Allega un documento da scansionare').click(); await p.waitForTimeout(500); await btn('Annulla').click(); ok('chiusura durante la ricerca')
     assert.deepEqual(errors, []); console.log('TUTTO OK')
   } catch (e) {
     await p.screenshot({ path: path.join(shots, 'scanner-errore.png') }).catch(() => {})

@@ -74,6 +74,9 @@ Le immagini dei mittenti arrivano da Gravatar (che riceve l'impronta dell'indiri
 
 ## Aspetto
 
+I caratteri si adattano all'altezza dello schermo: su un 1080p sono più piccoli che su un 1440p, in proporzione.
+In fondo alle Impostazioni si legge la versione.
+
 Da Impostazioni, l'ingranaggio in alto a destra, si scelgono la grandezza dei caratteri e il tema scuro, e si possono
 nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etichette (restano sulle mail),
 "Seleziona tutte" e i titoli delle colonne. La finestra si sposta trascinando il titolo.
