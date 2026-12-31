@@ -49,17 +49,15 @@ export function Connect({ name: known, onDone, onClose }: ConnectProps) {
       </div>
       {kind === 'gmail' ? (
         <p>
-          Serve una <strong>password per le app</strong>: 16 lettere create da Google solo per Posta. Prima va attivata la
-          verifica in due passaggi.
+          Serve la <strong>password per le app</strong> (16 lettere). Prima attiva la verifica in due passaggi.
         </p>
       ) : (
         <p>
-          Serve una <strong>password per le app</strong>: 16 lettere create da Yahoo solo per Posta. Nella pagina di Yahoo
-          si trova in Sicurezza, alla voce “password per le app”.
+          Serve la <strong>password per le app</strong> (16 lettere). Si trova in Sicurezza.
         </p>
       )}
       <button className="btn" onClick={() => void window.posta.passwordPage(kind)}>
-        Apri la pagina di {kind === 'gmail' ? 'Google' : 'Yahoo'}
+        Apri {kind === 'gmail' ? 'Google' : 'Yahoo'}
       </button>
       <form
         className="connect"
@@ -77,7 +75,7 @@ export function Connect({ name: known, onDone, onClose }: ConnectProps) {
           <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <label>
-          Nome e cognome (lo vede chi riceve)
+          Il tuo nome
           <input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         {error && (

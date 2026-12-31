@@ -217,9 +217,9 @@ main > * { max-width: 72rem; }
 .compose { min-width: 0; margin: 0; padding: 0; border: 0; }
 .failure { margin: 1rem 0 -1rem; }
 label { display: block; margin-bottom: 1rem; font-weight: 600; }
-label input, label textarea { display: block; width: 100%; margin-top: 0.3rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--field); font-weight: 400; }
+.name, label input, label textarea { display: block; width: 100%; margin-top: 0.3rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--field); font-weight: 400; }
 label select { display: block; width: 100%; min-height: 2.8rem; margin-top: 0.3rem; padding: 0 0.6rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--field); font: inherit; font-weight: 400; }
-label input { min-height: 2.8rem; }
+.name, label input { min-height: 2.8rem; }
 label textarea { resize: vertical; line-height: 1.5; }
 .error { margin: -0.5rem 0 1rem; color: var(--danger); font-weight: 600; }
 blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }

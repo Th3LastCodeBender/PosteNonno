@@ -411,12 +411,12 @@ export function setupIpc(screen: Screen): void {
   handle('openFile', async (id, part, fileName) => {
     const name = safeName(fileName)
     if (!CAN_OPEN.has(extname(name).toLowerCase()))
-      throw new Error('Per sicurezza questo tipo di documento non si apre da qui.')
+      throw new Error('Per sicurezza non si apre da qui.')
     temp ||= mkdtempSync(join(app.getPath('temp'), 'posta-'))
     const path = join(mkdtempSync(join(temp, 'd-')), name)
     await store(id, part, path)
     const problem = await shell.openPath(path)
-    if (problem) throw new Error('Su questo computer manca un programma per aprire il documento.')
+    if (problem) throw new Error('Manca un programma per aprirlo.')
   })
   handle('saveFile', async (id, part, fileName) => {
     const options = { defaultPath: join(app.getPath('downloads'), safeName(fileName)) }

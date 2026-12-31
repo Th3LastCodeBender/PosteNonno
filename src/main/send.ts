@@ -15,7 +15,7 @@ export interface Letter {
 
 // Gmail accetta 25 MB già codificati: i documenti crescono di circa un terzo.
 export const MAX_FILES = 18 * 1024 * 1024
-export const TOO_BIG = 'I documenti sono troppo pesanti: insieme non devono superare 18 MB.'
+export const TOO_BIG = 'Documenti troppo pesanti: al massimo 18 MB.'
 
 function server(kind: Kind) {
   // Solo per la prova automatica, mai nell'app installata.
@@ -28,7 +28,7 @@ function server(kind: Kind) {
 export function recipients(to: Outgoing['to']): string[] {
   const list = String(to).split(/[,;]/).map((a) => a.trim()).filter(Boolean)
   if (list.length === 0 || !list.every((a) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a)))
-    throw new Error('Controlla l’indirizzo: deve essere come nome@esempio.it')
+    throw new Error('Indirizzo sbagliato. Esempio: nome@esempio.it')
   return list
 }
 
@@ -62,8 +62,8 @@ export async function send(account: Account, letter: Letter, keepSent: (messageI
       await transport.verify()
     } catch (error) {
       if ((error as { code?: string }).code === 'EAUTH')
-        throw new Error(`La mail non è partita: ${name} non accetta più la password. In Impostazioni togli la casella e aggiungila di nuovo.`)
-      throw new Error('La mail non è partita. Controlla che internet funzioni e riprova.')
+        throw new Error(`La mail non è partita: ${name} non accetta più la password. Ricollega la casella.`)
+      throw new Error('La mail non è partita. Controlla internet e riprova.')
     }
     let rejected: unknown[]
     try {

@@ -100,14 +100,13 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
 
   if (leaving)
     return (
-      <Modal key="leaving" title="Vuoi buttare la scansione?" onClose={() => setLeaving(false)}>
-        <p>{pages.length === 1 ? 'La pagina scansionata andrà persa.' : `Le ${pages.length} pagine scansionate andranno perse.`}</p>
+      <Modal key="leaving" title="Buttare la scansione?" onClose={() => setLeaving(false)}>
         <div className="modal-buttons">
           <button className="btn primary" onClick={() => setLeaving(false)}>
             No, tienila
           </button>
           <button className="btn danger" onClick={onClose}>
-            Butta la scansione
+            Butta via
           </button>
         </div>
       </Modal>
@@ -148,15 +147,15 @@ export function Scan({ onDone, onClose }: { onDone: (file: File) => void; onClos
       {printer === 'missing' && !busy && (
         <ol className="steps">
           <li>Accendi la stampante.</li>
-          <li>Controlla che sia collegata a internet.</li>
-          <li>Aspetta 3 minuti: la cerco da solo.</li>
+          <li>Collegala a internet.</li>
+          <li>Aspetta 3 minuti.</li>
         </ol>
       )}
       {ready && !busy && (
         <p>
           {pages.length === 0
-            ? 'Metti il foglio sul vetro, con la parte scritta in giù, e chiudi il coperchio.'
-            : 'Se ci sono altre pagine, metti la prossima sul vetro.'}
+            ? 'Metti il foglio sul vetro, scritta in giù.'
+            : 'Altre pagine? Metti la prossima sul vetro.'}
         </p>
       )}
       {busy && <p>Non aprire il coperchio.</p>}

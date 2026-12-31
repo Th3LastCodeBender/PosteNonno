@@ -81,7 +81,7 @@ nascondere i filtri sotto Ricevute (le mail compaiono tutte insieme) e le etiche
 ## Avvisi e aggiornamenti
 
 Quando arriva una mail compare un avviso; un clic la apre. Reclam e Social non avvisano. Da
-Impostazioni si può spegnere, oppure scegliere "Tieni Posta sempre pronta": si apre con il computer e
+Impostazioni si può spegnere, oppure scegliere "Posta sempre accesa": si apre con il computer e
 resta accesa vicino all'orologio anche a finestra chiusa.
 
 Per pubblicare una versione nuova, con tutto già salvato in un commit:
@@ -90,7 +90,7 @@ Per pubblicare una versione nuova, con tutto già salvato in un commit:
 
 Aumenta il numero di versione e manda il tag a GitHub, che prepara gli installer e li mette in Releases.
 Su Windows chi ha già Posta installata la scarica da sola appena la apre e la installa quando la chiude; con
-"Tieni Posta sempre pronta" si aggiorna a finestra chiusa. Su Mac un pulsante apre la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
+"Posta sempre accesa" si aggiorna a finestra chiusa. Su Mac un pulsante apre la pagina da cui scaricarla, perché l'app non ha la firma di Apple.
 
 Gli installer non sono firmati: la prima volta Windows chiede conferma ("Ulteriori informazioni" >
 "Esegui comunque"). Chi controlla l'account GitHub controlla gli aggiornamenti: tieni attiva la verifica in

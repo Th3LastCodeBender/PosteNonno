@@ -195,7 +195,7 @@ async function free(device: Device, signal: AbortSignal): Promise<void> {
     await wait(1000)
     signal.throwIfAborted()
   }
-  throw new Error('La stampante è occupata. Aspetta che finisca e riprova.')
+  throw new Error('La stampante è occupata. Riprova tra poco.')
 }
 
 /** Una pagina dal vetro, in JPEG. */

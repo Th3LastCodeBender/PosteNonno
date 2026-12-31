@@ -48,7 +48,7 @@ function limited(error: unknown): boolean {
 const offline = (error: unknown) => /^(ENOTFOUND|EAI_AGAIN|ENET\w+|EHOST\w+)$/.test((error as { code?: string }).code ?? '')
 
 export const GONE = 'Questa mail non c’è più.'
-const UNKNOWN = 'Qualcosa non ha funzionato. Riprova tra poco.'
+const UNKNOWN = 'Qualcosa è andato storto. Riprova tra poco.'
 
 interface Text {
   part: string
@@ -138,10 +138,10 @@ const ROBOT = /no-?_?reply|do-?not-?reply|non-?rispondere|mailer-daemon|notifica
 
 export function explain(error: unknown, name = 'la casella'): string {
   const e = error as { message?: string; authenticationFailed?: boolean; code?: string; responseStatus?: string }
-  if (limited(error)) return `${name} ha ricevuto troppe richieste e chiede una pausa.`
-  if (e.authenticationFailed) return `${name} non accetta l’indirizzo o la password. Serve la password per le app, non quella solita.`
+  if (limited(error)) return `${name} chiede una pausa.`
+  if (e.authenticationFailed) return `${name} non accetta indirizzo o password. Serve la password per le app.`
   if (/^(ENOTFOUND|EAI_AGAIN|ECONN\w+|ENET\w+|EHOST\w+|ETIMEDOUT|EPIPE|NoConnection|EConnectionClosed|ClosedAfterConnect\w+|\w*(TIMEOUT|Timeout))$/.test(e.code ?? ''))
-    return `Non riesco a collegarmi a ${name}. Controlla che internet funzioni.`
+    return `Non riesco a collegarmi a ${name}. Controlla internet.`
   // Con un codice è un errore tecnico in inglese; senza, è uno dei nostri.
   if (e.code || e.responseStatus || !e.message) return UNKNOWN
   return e.message
@@ -571,5 +571,5 @@ export abstract class Mailbox {
 
 function checkName(name: string, parent: string): void {
   const own = name.startsWith(parent) ? name.slice(parent.length) : name
-  if (!own.trim() || /[/\\"*%[\]\u0000-\u001f]/.test(own)) throw new Error('Questo nome non va bene: usa solo lettere, numeri e spazi.')
+  if (!own.trim() || /[/\\"*%[\]\u0000-\u001f]/.test(own)) throw new Error('Usa solo lettere, numeri e spazi.')
 }

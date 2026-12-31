@@ -68,7 +68,7 @@ export function NameCategory({ category, categories, onSave, onClose }: NameProp
         </label>
         {taken && (
           <p className="error" role="alert">
-            C’è già un’etichetta con questo nome.
+            Questo nome c’è già.
           </p>
         )}
         <div className="modal-buttons">

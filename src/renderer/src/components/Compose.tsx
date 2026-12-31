@@ -80,7 +80,7 @@ export function Compose({ initial, restored, contacts, accounts, onClose, onSend
   const send = () => {
     const people = draft.to.split(/[,;]/).map((a) => a.trim()).filter(Boolean)
     if (people.length === 0 || !people.every((a) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a))) {
-      setError('Controlla l’indirizzo: deve essere come nome@esempio.it')
+      setError('Indirizzo sbagliato. Esempio: nome@esempio.it')
       return
     }
     if (/allegat|allego/i.test(draft.body) && draft.attachments.length === 0) setAsk('no-file')
@@ -161,7 +161,7 @@ export function Compose({ initial, restored, contacts, accounts, onClose, onSend
       )}
       <div className="answer">
         <button className="btn primary" onClick={send}>
-          <Icon name="sent" /> {sending ? 'Invio in corso…' : 'Invia'}
+          <Icon name="sent" /> {sending ? 'Invio…' : 'Invia'}
         </button>
         <button className="btn" onClick={() => picker.current?.click()}>
           <Icon name="clip" /> Allega documento
@@ -193,11 +193,10 @@ export function Compose({ initial, restored, contacts, accounts, onClose, onSend
         />
       )}
       {ask === 'discard' && (
-        <Modal title="Vuoi buttare questa mail?" onClose={() => setAsk(null)}>
-          <p>Quello che hai scritto andrà perso.</p>
+        <Modal title="Buttare questa mail?" onClose={() => setAsk(null)}>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setAsk(null)}>
-              Continua a scrivere
+              No, tienila
             </button>
             <button className="btn danger" onClick={onClose}>
               Butta via
@@ -207,7 +206,7 @@ export function Compose({ initial, restored, contacts, accounts, onClose, onSend
       )}
       {ask === 'no-file' && (
         <Modal title="Manca il documento?" onClose={() => setAsk(null)}>
-          <p>Nel messaggio parli di un allegato, ma non hai aggiunto nessun documento.</p>
+          <p>Non hai allegato niente.</p>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setAsk(null)}>
               Torna alla mail

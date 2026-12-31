@@ -19,11 +19,11 @@ const COLORS = ['#2f6fa8', '#b4552d', '#3d8159', '#8a5aa3', '#b08a1e', '#b23a5e'
 const EMPTY_DRAFT: Draft = { to: '', subject: '', body: '', quote: '', attachments: [] }
 
 const EMPTY_TEXT: Record<Folder, string> = {
-  inbox: 'Nessuna mail da leggere. Tutto in ordine.',
-  sent: 'Non hai ancora inviato mail.',
-  archive: 'Qui non c’è ancora niente.',
+  inbox: 'Nessuna mail.',
+  sent: 'Nessuna mail inviata.',
+  archive: 'Qui non c’è niente.',
   trash: 'Il cestino è vuoto.',
-  spam: 'Nessuna mail indesiderata.'
+  spam: 'Niente spam.'
 }
 
 function useStored<T>(key: string, fallback: T, valid: (value: unknown) => boolean) {
@@ -570,7 +570,7 @@ export function App() {
         }
         await everywhere((email) => window.posta.createCategory(email, name))
         if (mailIds) archiveIn(mailIds, fromNames([name])[0]!)
-        else setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Aggiungi a etichetta.` })
+        else setToast({ text: `Etichetta ${name} creata` })
       } catch (e) {
         setFailure((e as Error).message)
       }
@@ -587,7 +587,7 @@ export function App() {
     if (mailIds) archiveIn(mailIds, created)
     else {
       setDialog(null)
-      setToast({ text: `Etichetta ${name} creata. Per metterci una mail premi Aggiungi a etichetta.` })
+      setToast({ text: `Etichetta ${name} creata` })
     }
   }
 
@@ -651,15 +651,15 @@ export function App() {
       ...all
     ])
     closeDraft()
-    setToast({ text: 'Prova riuscita. La mail non è stata spedita davvero.' })
+    setToast({ text: 'Prova: mail non spedita davvero' })
   }
 
   const onFile = async (mail: Mail, file: Attachment, action: FileAction) => {
     if (!file.part) {
-      setToast({ text: 'Questo è un documento finto: per quelli veri collega la posta.' })
+      setToast({ text: 'Documento finto: collega la posta' })
       return
     }
-    setToast({ text: 'Scarico il documento…' })
+    setToast({ text: 'Scarico…' })
     try {
       if (action === 'open') {
         await call(window.posta.openFile(mail.id, file.part, file.name))
@@ -846,7 +846,7 @@ export function App() {
             categories={showLabels ? categories : []}
             emptyText={
               searching
-                ? 'Non ho trovato niente. Prova con un’altra parola.'
+                ? 'Non trovato. Prova un’altra parola.'
                 : folder === 'inbox' && tab
                   ? `Nessuna mail in ${TAB_NAMES[tab]}.`
                   : EMPTY_TEXT[folder]
@@ -862,7 +862,7 @@ export function App() {
           />
         )}
         {real && visible.length >= 100 && (
-          <p className="empty">Qui ci sono le ultime 100{many ? ' di ogni casella' : ''}. Per trovare le altre usa Cerca.</p>
+          <p className="empty">Solo le ultime 100. Per le altre usa Cerca.</p>
         )}
       </>
     )
@@ -894,7 +894,7 @@ export function App() {
               <input
                 type="text"
                 aria-label="Cerca"
-                placeholder="Cerca una mail o un documento"
+                placeholder="Cerca"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -911,7 +911,7 @@ export function App() {
         </div>
         {version && !draft && (
           <div className="notice" role="status">
-            <span>È pronta una versione nuova di Posta.</span>
+            <span>C’è una versione nuova.</span>
             <button
               className="btn primary"
               onClick={() => void call(window.posta.openUpdatePage()).catch((e: Error) => setFailure(e.message))}
@@ -970,17 +970,14 @@ export function App() {
           onRemove={(account) => setDialog({ kind: 'disconnect', account })}
           name={myName}
           images={images}
-          onDone={(name, show) => {
-            setMyName(name)
-            setImages(show)
-            setDialog(null)
-          }}
+          onName={setMyName}
+          onImages={setImages}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === 'disconnect' && (
         <Modal title={`Scollegare ${dialog.account.email}?`} onClose={() => setDialog(null)}>
-          <p>Le mail restano su {KIND_NAMES[dialog.account.kind]}. Per rileggerle qui servirà di nuovo la password per le app.</p>
+          <p>Le mail restano su {KIND_NAMES[dialog.account.kind]}. Per ricollegarla serve la password per le app.</p>
           <div className="modal-buttons">
             <button className="btn primary" onClick={() => setDialog(null)}>
               No, lasciala
@@ -1012,7 +1009,7 @@ export function App() {
       {dialog?.kind === 'delete' && (
         <Modal title={`Eliminare l’etichetta ${dialog.category.name}?`} onClose={() => setDialog(null)}>
           <p>
-            Le mail non si perdono: restano in Archivio, senza etichetta.
+            Le mail restano in Archivio.
             {real && ` L’etichetta sparisce anche da ${[...new Set(accounts.map((a) => KIND_NAMES[a.kind]))].join(' e ')}.`}
           </p>
           <div className="modal-buttons">

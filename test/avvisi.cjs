@@ -54,7 +54,7 @@ const { MAILS, serve, env, text } = require('./finto-gmail.cjs')
     for (const id of [14, 15, 16, 17]) arrive(id, 'Gruppo ' + id, 'Coro'); await until(async () => (await notes()).length >= 3, 'gruppo'); await p.waitForTimeout(800)
     const group = (await notes()).slice(2); assert(group.length === 1 ? /^4 mail nuove$/.test(group[0][0]) : group.length <= 4); ok('tante mail, pochi avvisi')
 
-    await btn('Impostazioni').click(); await p.getByLabel('Avvisami quando arriva una mail').uncheck(); await p.getByLabel('Tieni Posta sempre pronta').check(); await p.screenshot({ path: path.join(shots, 'avvisi-1-impostazioni.png') }); await btn('Salva').click(); await p.waitForFunction(() => !document.querySelector('dialog'))
+    await btn('Impostazioni').click(); await p.getByRole('switch', { name: 'Avvisa delle mail nuove', exact: true }).uncheck(); await p.getByRole('switch', { name: 'Posta sempre accesa', exact: true }).check(); await p.screenshot({ path: path.join(shots, 'avvisi-1-impostazioni.png') }); await btn('Chiudi').click(); await p.waitForFunction(() => !document.querySelector('dialog'))
     const before = (await notes()).length; arrive(18, 'Silenziosa', 'Ada'); await p.locator('.list .row', { hasText: 'Silenziosa' }).waitFor(); assert.equal((await notes()).length, before); ok('avvisi spenti: la mail arriva lo stesso')
     if (process.platform === 'win32') {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await until(async () => !(await visible()), 'nascosta'); ok('chiusa la finestra, Posta resta accesa')
@@ -68,7 +68,7 @@ const { MAILS, serve, env, text } = require('./finto-gmail.cjs')
       await btn('Scrivi').click(); await p.getByLabel('Messaggio').fill('Bozza'); await close(); await p.waitForTimeout(1200); assert.equal(await installed(), 0); await reopen(); assert.equal(await p.getByLabel('Messaggio').inputValue(), 'Bozza'); await btn('Indietro').click(); await btn('Butta via').click(); ok('non si aggiorna con una mail iniziata')
       await close(); await until(async () => (await installed()) === 1, 'non installato'); ok('si aggiorna a finestra chiusa')
       await app.close(); [app, p] = await start(); await p.waitForTimeout(1000); assert.equal(await visible(), false); ok('riparte senza mostrarsi, e non ritenta da sola'); await app.evaluate(({ app }) => app.emit('second-instance')); await until(visible, 'riaperta')
-      await btn('Impostazioni').click(); await p.getByLabel('Tieni Posta sempre pronta').waitFor(); assert(await p.getByLabel('Tieni Posta sempre pronta').isChecked()); assert(!(await p.getByLabel('Avvisami quando arriva una mail').isChecked())); ok('impostazioni ricordate')
+      await btn('Impostazioni').click(); await p.getByRole('switch', { name: 'Posta sempre accesa', exact: true }).waitFor(); assert(await p.getByRole('switch', { name: 'Posta sempre accesa', exact: true }).isChecked()); assert(!(await p.getByRole('switch', { name: 'Avvisa delle mail nuove', exact: true }).isChecked())); ok('impostazioni ricordate')
     }
     console.log('TUTTO OK')
   } catch (e) {

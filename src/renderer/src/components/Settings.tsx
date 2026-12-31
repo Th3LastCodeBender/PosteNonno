@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { call } from '../api'
 import { KIND_NAMES, type AccountInfo, type Options } from '../types'
 import { Modal } from './Modal'
@@ -41,14 +41,15 @@ interface Props {
   onLook: (change: Partial<Look>) => void
   name: string
   images: boolean
-  onDone: (name: string, images: boolean) => void
+  onName: (name: string) => void
+  onImages: (on: boolean) => void
   onClose: () => void
 }
 
 interface ToggleProps {
   on: boolean
   onChange: (on: boolean) => void
-  children: ReactNode
+  children: string
 }
 
 function Toggle({ on, onChange, children }: ToggleProps) {
@@ -63,7 +64,6 @@ function Toggle({ on, onChange, children }: ToggleProps) {
 export function Settings(p: Props) {
   const { accounts, look, onLook } = p
   const real = accounts.length > 0
-  const [show, setShow] = useState(p.images)
   const [value, setValue] = useState(p.name)
   const [options, setOptions] = useState<Options | null>(null)
   const [error, setError] = useState('')
@@ -71,15 +71,42 @@ export function Settings(p: Props) {
     call(window.posta.options()).then(setOptions).catch(() => undefined)
   }, [])
 
+  // Ogni scelta vale subito, senza "Salva".
+  const choose = (change: Partial<Options>) => {
+    if (!options) return
+    const next = { ...options, ...change }
+    setOptions(next)
+    setError('')
+    call(window.posta.setOptions(next)).catch((e: Error) => {
+      setOptions(options)
+      setError(e.message)
+    })
+  }
+
+  const savedName = useRef(p.name)
+  const saveName = async () => {
+    if (!real || value === savedName.current) return
+    const before = savedName.current
+    savedName.current = value
+    try {
+      p.onName(await call(window.posta.setName(value)))
+    } catch (e) {
+      savedName.current = before
+      throw e
+    }
+  }
+  const failed = (e: Error) => setError(e.message)
+  const close = () => void saveName().then(p.onClose, failed)
+
   return (
-    <Modal title="Impostazioni" movable onClose={p.onClose}>
+    <Modal title="Impostazioni" movable onClose={close}>
       <h3>Caselle</h3>
       {real ? (
         <>
           {accounts.length > 1 && (
             <div className="switch" role="group" aria-label="Caselle">
               <button aria-pressed={p.only === null} disabled={p.writing} onClick={() => p.onOnly(null)}>
-                Tutte le caselle
+                Tutte
               </button>
               {accounts.map((a) => (
                 <button
@@ -118,7 +145,7 @@ export function Settings(p: Props) {
         </>
       ) : (
         <>
-          <p>Versione di prova: le mail sono finte e niente viene spedito.</p>
+          <p>Versione di prova: mail finte.</p>
           <button className="btn primary" disabled={p.writing} onClick={p.onAdd}>
             Collega la posta
           </button>
@@ -126,8 +153,8 @@ export function Settings(p: Props) {
       )}
 
       <h3>Aspetto</h3>
-      <p className="setting-name">Grandezza dei caratteri</p>
-      <div className="switch" role="group" aria-label="Grandezza dei caratteri">
+      <p className="setting-name">Caratteri</p>
+      <div className="switch" role="group" aria-label="Caratteri">
         {TEXT_NAMES.map(([size, name]) => (
           <button key={size} aria-pressed={look.textSize === size} onClick={() => onLook({ textSize: size })}>
             {name}
@@ -138,81 +165,60 @@ export function Settings(p: Props) {
         Tema scuro
       </Toggle>
       <Toggle on={look.tabs} onChange={(tabs) => onLook({ tabs })}>
-        Mostra i filtri sotto Ricevute
-        <small>Principale, Reclam e Tutte.</small>
+        Filtri
       </Toggle>
       {look.tabs && (
         <Toggle on={look.moreTabs} onChange={(moreTabs) => onLook({ moreTabs })}>
-          Mostra anche Social e Aggiornamenti
-          <small>Se no, stanno in Principale.</small>
+          Social e Aggiornamenti
         </Toggle>
       )}
       <Toggle on={look.labels} onChange={(labels) => onLook({ labels })}>
-        Mostra le etichette
-        <small>Nel menu a sinistra e accanto alle mail. Nasconderle non le elimina.</small>
+        Etichette
       </Toggle>
       <Toggle on={look.selectAll} onChange={(selectAll) => onLook({ selectAll })}>
-        Mostra “Seleziona tutte”
-        <small>Sopra l’elenco. Senza, si possono comunque scegliere le mail una per una.</small>
+        Seleziona tutte
       </Toggle>
       <Toggle on={look.titles} onChange={(titles) => onLook({ titles })}>
-        Mostra i titoli delle colonne
-        <small>Mittente, Contenuto, Documenti allegati e Data.</small>
+        Titoli delle colonne
       </Toggle>
 
-      {real ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const saving = options ? call(window.posta.setOptions(options)) : Promise.resolve(null)
-            saving
-              .then(() => call(window.posta.setName(value)))
-              .then((saved) => p.onDone(saved, show))
-              .catch((e: Error) => setError(e.message))
-          }}
-        >
-          <h3>Nome e avvisi</h3>
-          <label>
-            Nome e cognome (lo vede chi riceve)
-            <input maxLength={80} value={value} onChange={(e) => setValue(e.target.value)} />
-          </label>
-          <Toggle on={show} onChange={setShow}>
-            Mostra le immagini dei mittenti
-            <small>Per trovarle, Posta chiede a Gravatar (persone) e DuckDuckGo (aziende).</small>
+      {real && (
+        <>
+          <Toggle on={p.images} onChange={p.onImages}>
+            Foto dei mittenti
           </Toggle>
           {options && (
             <>
-              <Toggle on={options.notify} onChange={(notify) => setOptions({ ...options, notify })}>
-                Avvisami quando arriva una mail
-                <small>Non per Reclam e Social.</small>
+              <h3>Avvisi</h3>
+              <Toggle on={options.notify} onChange={(notify) => choose({ notify })}>
+                Avvisa delle mail nuove
               </Toggle>
-              <Toggle on={options.stay} onChange={(stay) => setOptions({ ...options, stay })}>
-                Tieni Posta sempre pronta
-                <small>Si apre con il computer e gli avvisi arrivano anche a finestra chiusa.</small>
+              <Toggle on={options.stay} onChange={(stay) => choose({ stay })}>
+                Posta sempre accesa
               </Toggle>
             </>
           )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="modal-buttons">
-            <button type="submit" className="btn primary">
-              Salva
-            </button>
-            <button type="button" className="btn" onClick={p.onClose}>
-              Chiudi senza salvare
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="modal-buttons">
-          <button className="btn" onClick={p.onClose}>
-            Chiudi
-          </button>
-        </div>
+          <h3>Il tuo nome</h3>
+          <input
+            className="name"
+            aria-label="Il tuo nome"
+            maxLength={80}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={() => void saveName().catch(failed)}
+          />
+        </>
       )}
+      {error && (
+        <p className="error failure" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="modal-buttons">
+        <button className="btn primary" onClick={close}>
+          Chiudi
+        </button>
+      </div>
     </Modal>
   )
 }
